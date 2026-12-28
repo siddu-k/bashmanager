@@ -63,6 +63,9 @@ let state = {
     activeTerminalId: 1,
     nextTerminalId: 2,
     autoScroll: {},      // per-terminal auto-scroll toggle: { termId: bool }
+    terminalWordWrap: localStorage.getItem('terminal-word-wrap') !== 'false',
+    terminalTimerInterval: null,
+    terminalIsMaximized: false,
     workspaceRestored: false,
     workspaceProfiles: [],
     restoreMode: 'full',
@@ -208,6 +211,13 @@ function bindOverlayClose(overlayId, closeIds, closeFn = () => closeOverlay(over
 const persistWorkspaceDebounced = debounce(() => persistWorkspace(), 500);
 
 const RUN_BUTTON_IDLE_HTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg><span>Run</span>`;
+
+const LOWERCASE_COMMANDS = new Set([
+    'awk', 'bash', 'cat', 'cd', 'chmod', 'clear', 'cp', 'curl', 'docker',
+    'echo', 'find', 'git', 'grep', 'head', 'ls', 'mkdir', 'mv', 'node',
+    'npm', 'npx', 'pnpm', 'pwd', 'python', 'python3', 'rm', 'sed', 'sh',
+    'tail', 'touch', 'yarn'
+]);
 
 // ─── SVG Icons ─────────────────────────────────────────────
 const ICONS = {
@@ -975,6 +985,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         await checkWorkspaceRecovery();
     }
     applyTerminalDensity();
+    applyTerminalWordWrap();
+    updateTerminalMetrics();
 
     // Initialize auto-scroll as enabled for terminal 1
     state.autoScroll[1] = true;
@@ -1080,6 +1092,23 @@ function getTerminalBody(termId = state.activeTerminalId) {
         || (termId === 1 ? document.getElementById('terminal-body') : null);
 }
 
+function updateTerminalMetrics(termId = state.activeTerminalId) {
+    const badge = document.getElementById('terminal-metrics-badge');
+    if (!badge) return;
+
+    const termBody = getTerminalBody(termId);
+    const outputText = termBody
+        ? Array.from(termBody.querySelectorAll('.cli-output-block'))
+            .map(el => el.textContent || '')
+            .join('\n')
+        : '';
+    const lineCount = outputText ? outputText.split(/\r?\n/).length : 0;
+    const charCount = outputText.length;
+
+    badge.textContent = `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} / ${charCount} chars`;
+    badge.title = `Terminal ${termId} output size: ${lineCount} ${lineCount === 1 ? 'line' : 'lines'}, ${charCount} characters`;
+}
+
 function updateRunButton() {
     const btnRun = document.getElementById('btn-run');
     if (!btnRun) return;
@@ -1117,8 +1146,48 @@ function cleanupRunningScript(termId) {
     delete state.runningScripts[termId];
 
     if (termId === state.activeTerminalId) {
+        stopTerminalTimer();
         updateRunButton();
         updateProgressTrackerUI();
+    }
+}
+
+function formatElapsedTime(ms) {
+    const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+    const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    return `${minutes}:${seconds}`;
+}
+
+function updateTerminalTimer() {
+    const timer = document.getElementById('terminal-session-timer');
+    if (!timer) return;
+
+    const running = state.runningScripts[state.activeTerminalId];
+    if (!running?.startedAt) {
+        timer.style.display = 'none';
+        timer.textContent = '00:00';
+        return;
+    }
+
+    timer.textContent = formatElapsedTime(Date.now() - running.startedAt);
+    timer.style.display = 'inline-flex';
+}
+
+function startTerminalTimer() {
+    stopTerminalTimer(false);
+    updateTerminalTimer();
+    state.terminalTimerInterval = setInterval(updateTerminalTimer, 1000);
+}
+
+function stopTerminalTimer(reset = true) {
+    if (state.terminalTimerInterval) {
+        clearInterval(state.terminalTimerInterval);
+        state.terminalTimerInterval = null;
+    }
+
+    if (reset) {
+        updateTerminalTimer();
     }
 }
 
@@ -1227,9 +1296,11 @@ async function executeScriptWithArguments(relPath, argumentsText) {
         total: 0,
         command: 'Starting script...',
         status: 'running',
+        startedAt: Date.now(),
         controller: controller
     };
     updateRunButton();
+    startTerminalTimer();
 
     if (termId === state.activeTerminalId) {
         runStatus.textContent = 'Executing...';
@@ -1488,7 +1559,8 @@ async function execCommand(cmd) {
         if (res.status === 401) {
             const pwd = window.prompt('Terminal is locked. Please enter the terminal password:');
             if (pwd !== null) {
-                markScriptUnlocked('__terminal__', pwd);
+                const pwdHash = await hashPassword(pwd);
+                markScriptUnlocked('__terminal__', pwdHash);
                 // Re-run without duplicating history
                 state.cmdHistory.pop();
                 state.cmdHistoryIndex--;
@@ -1543,6 +1615,39 @@ async function execCommand(cmd) {
     } finally {
         refreshExecutionHistoryIfVisible();
     }
+}
+
+function autocorrectCommandCase(rawCommand) {
+    const match = rawCommand.match(/^(\s*)([^\s]+)([\s\S]*)$/);
+    if (!match) return { command: rawCommand, corrected: false };
+
+    const [, leadingWhitespace, commandToken, rest] = match;
+    const lowerToken = commandToken.toLowerCase();
+
+    if (commandToken === lowerToken || !LOWERCASE_COMMANDS.has(lowerToken)) {
+        return { command: rawCommand, corrected: false };
+    }
+
+    return {
+        command: `${leadingWhitespace}${lowerToken}${rest}`,
+        corrected: true,
+        originalToken: commandToken,
+        correctedToken: lowerToken
+    };
+}
+
+function runCliInputCommand(cliInput) {
+    const rawCmd = cliInput.value.trim();
+    if (!rawCmd) return;
+
+    const correction = autocorrectCommandCase(rawCmd);
+    if (correction.corrected) {
+        cliInput.value = correction.command;
+        notify(`Corrected ${correction.originalToken} to ${correction.correctedToken}.`, 'info');
+    }
+
+    execCommand(correction.command);
+    cliInput.value = '';
 }
 
 async function loadExecutionHistory(query = '', filter = 'all', limit = 200) {
@@ -2196,17 +2301,67 @@ function updateProgressTrackerUI() {
 
 // ─── CLI Helpers ───
 
+function createTerminalEmptyState(message = 'Select a script or run a command to start streaming output.') {
+    const emptyState = document.createElement('div');
+    emptyState.className = 'terminal-empty-state';
+    emptyState.innerHTML = `
+        <div class="terminal-empty-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="4 17 10 11 4 5" />
+                <line x1="12" x2="20" y1="19" y2="19" />
+            </svg>
+        </div>
+        <div>
+            <strong>Terminal ready</strong>
+            <span>${escapeHtml(message)}</span>
+        </div>`;
+    return emptyState;
+}
+
+function showTerminalEmptyState(termBody, message) {
+    if (!termBody) return;
+    termBody.innerHTML = '';
+    termBody.appendChild(createTerminalEmptyState(message));
+    termBody.classList.add('terminal-empty');
+    if (termBody.style.display !== 'none') {
+        termBody.style.display = 'flex';
+    }
+}
+
+function syncTerminalEmptyState(termBody) {
+    if (!termBody) return;
+    const hasOutput = !!termBody.querySelector('.cli-output-block, .terminal-session-splitter');
+    const hasEmptyState = !!termBody.querySelector('.terminal-empty-state, .cli-welcome');
+
+    if (hasOutput) {
+        termBody.classList.remove('terminal-empty');
+        termBody.querySelectorAll('.terminal-empty-state, .cli-welcome').forEach(el => el.remove());
+        return;
+    }
+
+    if (!hasEmptyState) {
+        termBody.appendChild(createTerminalEmptyState());
+    }
+    termBody.classList.add('terminal-empty');
+}
+
 function appendToCli(text, className = '', termId = state.activeTerminalId) {
     const termBody = getTerminalBody(termId);
     if (!termBody) return;
 
-    const welcomeEl = termBody.querySelector('.cli-welcome');
-    if (welcomeEl) welcomeEl.remove();
+    termBody.classList.remove('terminal-empty');
+    termBody.querySelectorAll('.terminal-empty-state, .cli-welcome').forEach(el => el.remove());
+    if (termId === state.activeTerminalId) {
+        termBody.style.display = 'block';
+    }
 
     const line = document.createElement('div');
     line.className = `cli-output-block ${className}`;
     line.textContent = text;
     termBody.appendChild(line);
+    if (termId === state.activeTerminalId) {
+        updateTerminalMetrics(termId);
+    }
 
     // Only auto-scroll if enabled for this terminal (default: true)
     if (state.autoScroll[termId] !== false) {
@@ -2295,6 +2450,66 @@ function downloadTerminalLog() {
     notify(`Log downloaded as "${filename}".`, 'success');
 }
 
+function updateMaximizeTerminalButton() {
+    const btn = document.getElementById('btn-maximize-terminal');
+    if (!btn) return;
+
+    const isMaximized = state.terminalIsMaximized;
+    btn.classList.toggle('active', isMaximized);
+    btn.setAttribute('aria-pressed', String(isMaximized));
+    btn.title = isMaximized ? 'Restore terminal layout' : 'Maximize terminal view';
+    btn.setAttribute('aria-label',
+        isMaximized ? 'Restore terminal layout' : 'Maximize terminal view'
+    );
+}
+
+function setTerminalMaximized(isMaximized) {
+    state.terminalIsMaximized = Boolean(isMaximized);
+    const appMain = document.getElementById('app-main');
+    if (appMain) {
+        appMain.classList.toggle('terminal-maximized', state.terminalIsMaximized);
+    }
+    updateMaximizeTerminalButton();
+}
+
+function toggleTerminalMaximized() {
+    setTerminalMaximized(!state.terminalIsMaximized);
+    notify(
+        state.terminalIsMaximized ? 'Terminal focus view enabled.' : 'Terminal layout restored.',
+        'info'
+    );
+}
+
+function insertTerminalSessionSplitter() {
+    const termId = state.activeTerminalId;
+    const termBody = getTerminalBody(termId);
+    if (!termBody) {
+        notify('Active terminal not found.', 'error');
+        return;
+    }
+
+    termBody.classList.remove('terminal-empty');
+    termBody.querySelectorAll('.terminal-empty-state, .cli-welcome').forEach(el => el.remove());
+    if (termId === state.activeTerminalId) {
+        termBody.style.display = 'block';
+    }
+
+    const timestamp = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+    });
+    const splitter = document.createElement('div');
+    splitter.className = 'terminal-session-splitter';
+    splitter.textContent = `Session Marker [${timestamp}]`;
+    termBody.appendChild(splitter);
+    splitter.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    notify(`Session marker added to Terminal ${termId}.`, 'info');
+    persistWorkspace();
+    saveSessionDebounced();
+}
+
 /**
  * Toggles auto-scroll on/off for the active terminal.
  * Updates the button appearance to reflect current state.
@@ -2357,11 +2572,35 @@ function setTerminalDensity(density) {
     notify(`Terminal density set to ${density}.`, 'info');
 }
 
+function applyTerminalWordWrap(enabled = state.terminalWordWrap) {
+    state.terminalWordWrap = enabled;
+
+    document.querySelectorAll('.cli-body').forEach(body => {
+        body.classList.toggle('terminal-word-wrap-off', !enabled);
+    });
+
+    const btn = document.getElementById('btn-word-wrap');
+    if (btn) {
+        btn.classList.toggle('active', enabled);
+        btn.title = enabled ? 'Word wrap: On' : 'Word wrap: Off';
+        btn.setAttribute('aria-pressed', String(enabled));
+    }
+}
+
+function toggleTerminalWordWrap() {
+    const enabled = !state.terminalWordWrap;
+    localStorage.setItem('terminal-word-wrap', String(enabled));
+    applyTerminalWordWrap(enabled);
+    persistWorkspace();
+    notify(`Terminal word wrap ${enabled ? 'enabled' : 'disabled'}.`, 'info');
+}
+
 function clearCli() {
     const termBody = getTerminalBody(state.activeTerminalId);
     if (termBody) {
-        termBody.innerHTML = '<div class="cli-welcome"><span class="cli-prompt">$</span> <span class="cli-welcome-text">Terminal cleared.</span></div>';
+        showTerminalEmptyState(termBody, 'Terminal cleared. Run another script or command when ready.');
     }
+    updateTerminalMetrics(state.activeTerminalId);
     document.getElementById('run-status').textContent = '';
     document.getElementById('run-status').className = 'run-status';
     document.getElementById('resource-panel').style.display = 'none';
@@ -2516,6 +2755,8 @@ async function restoreSession() {
 
                 body.appendChild(div);
             }
+
+            syncTerminalEmptyState(body);
         }
 
         switchTerminal(state.activeTerminalId);
@@ -2562,6 +2803,7 @@ function insertTerminalShell(id, html = '') {
     bodyContainer.style.display = 'none';
     bodyContainer.innerHTML = html;
     cliArea.insertBefore(bodyContainer, document.querySelector('.cli-input-bar'));
+    applyTerminalWordWrap();
 
     return { tabBtn, bodyContainer };
 }
@@ -2571,9 +2813,10 @@ function addTerminal() {
     state.terminals.push(id);
     state.autoScroll[id] = true; // auto-scroll on by default for new terminals
 
-    insertTerminalShell(id, '<div class="cli-welcome"><span class="cli-prompt">$</span> <span class="cli-welcome-text">Terminal ready.</span></div>');
-    document.getElementById('cli-area').insertBefore(bodyContainer, document.querySelector('.cli-input-bar'));
+    const { bodyContainer } = insertTerminalShell(id);
+    showTerminalEmptyState(bodyContainer);
     applyTerminalDensity();
+    applyTerminalWordWrap();
     switchTerminal(id);
     persistWorkspace();
     saveSessionDebounced();
@@ -2588,7 +2831,10 @@ function switchTerminal(id) {
 
     document.querySelectorAll('.cli-body').forEach(b => b.style.display = 'none');
     const activeBody = getTerminalBody(id);
-    if (activeBody) activeBody.style.display = 'block';
+    if (activeBody) {
+        syncTerminalEmptyState(activeBody);
+        activeBody.style.display = activeBody.classList.contains('terminal-empty') ? 'flex' : 'block';
+    }
 
     // Sync auto-scroll button to the newly active terminal's state
     updateAutoScrollBtn(id, state.autoScroll[id] !== false);
@@ -2600,12 +2846,15 @@ function switchTerminal(id) {
         runStatus.textContent = running.aborting ? 'Aborting...' : 'Executing...';
         runStatus.className = 'run-status running';
         resourcePanel.style.display = 'none';
+        startTerminalTimer();
     } else {
         runStatus.textContent = '';
         runStatus.className = 'run-status';
+        stopTerminalTimer();
     }
     updateRunButton();
     highlightTerminalSearch();
+    updateTerminalMetrics(id);
 
     updateProgressTrackerUI();
     persistWorkspace();
@@ -2861,7 +3110,7 @@ async function selectScript(relPath) {
     welcomePanel.style.display = 'none';
 
     // Handle locked state
-    if (script.locked && (!isScriptUnlocked(relPath) || !unlockCredentials.has(relPath))) {
+    if (script.locked && (!isScriptUnlocked(relPath) || !CredentialStore.get(relPath))) {
         detailPanel.style.display = 'none';
         lockedPanel.style.display = '';
 
@@ -3263,11 +3512,28 @@ function bindEvents() {
         btnDownloadLog.addEventListener('click', downloadTerminalLog);
     }
 
+    const btnInsertSplitter = document.getElementById('btn-insert-splitter');
+    if (btnInsertSplitter) {
+        btnInsertSplitter.addEventListener('click', insertTerminalSessionSplitter);
+    }
+
+    const btnMaximizeTerminal = document.getElementById('btn-maximize-terminal');
+    if (btnMaximizeTerminal) {
+        btnMaximizeTerminal.addEventListener('click', toggleTerminalMaximized);
+        updateMaximizeTerminalButton();
+    }
+
     const btnAutoscroll = document.getElementById('btn-autoscroll');
     if (btnAutoscroll) {
         btnAutoscroll.addEventListener('click', toggleAutoScroll);
         // Set initial visual state (auto-scroll on by default)
         updateAutoScrollBtn(state.activeTerminalId, true);
+    }
+
+    const btnWordWrap = document.getElementById('btn-word-wrap');
+    if (btnWordWrap) {
+        btnWordWrap.addEventListener('click', toggleTerminalWordWrap);
+        applyTerminalWordWrap();
     }
 
     const densityControl = document.getElementById('terminal-density-control');
@@ -3303,11 +3569,7 @@ function bindEvents() {
     const cliInput = document.getElementById('cli-input');
     cliInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-            const cmd = cliInput.value.trim();
-            if (cmd) {
-                execCommand(cmd);
-                cliInput.value = '';
-            }
+            runCliInputCommand(cliInput);
         }
         if (e.key === 'ArrowUp') {
             e.preventDefault();
@@ -3334,11 +3596,7 @@ function bindEvents() {
 
     // Run Command button
     document.getElementById('btn-run-cmd').addEventListener('click', () => {
-        const cmd = cliInput.value.trim();
-        if (cmd) {
-            execCommand(cmd);
-            cliInput.value = '';
-        }
+        runCliInputCommand(cliInput);
     });
 
     // Keyboard shortcuts
@@ -3348,6 +3606,9 @@ function bindEvents() {
             searchInput.focus();
         }
         if (e.key === 'Escape') {
+            if (state.terminalIsMaximized) {
+                setTerminalMaximized(false);
+            }
             // close any active modal
             document.querySelectorAll('.modal-overlay').forEach(el => el.classList.remove('active'));
             if (document.activeElement === searchInput) {
@@ -3705,6 +3966,9 @@ function bindEvents() {
                 }
             }
 
+            const oldPass = await hashPassword(oldPassPlain);
+            const newPass = await hashPassword(newPassPlain);
+
             const success = await manageLock(state.lockTarget, oldPass, newPass);
             if (success) {
                 const targetName = state.lockTarget === '__terminal__' ? 'Terminal' : 'Script';
@@ -3716,13 +3980,13 @@ function bindEvents() {
                 );
                 
                 if (state.lockTarget === '__terminal__') {
-                    if (newPass) markScriptUnlocked('__terminal__', newPass);
+                    if (newPassPlain) markScriptUnlocked('__terminal__', newPass);
                     else clearScriptUnlock('__terminal__');
                 } else {
-                    if (!isLocked && newPass) {
+                    if (!isLocked && newPassPlain) {
                         clearScriptUnlock(state.lockTarget);
                         selectScript(state.lockTarget);
-                    } else if (isLocked && !newPass) {
+                    } else if (isLocked && !newPassPlain) {
                         clearScriptUnlock(state.lockTarget);
                         selectScript(state.lockTarget);
                     }
@@ -4109,7 +4373,6 @@ function rebuildTerminalWorkspace(terminals, activeTerminalId, dataSnapshots = [
                 <span class="cli-prompt">$</span>
                 <span class="cli-welcome-text">Restored terminal session.</span>
             </div>`);
-        cliArea.insertBefore(bodyContainer, document.querySelector('.cli-input-bar'));
 
         state.terminals.push(id);
     });

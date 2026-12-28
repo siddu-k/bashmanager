@@ -21,6 +21,23 @@ const SAFE_EXTERNAL_PROTOCOLS = new Set(['http:', 'https:']);
 
 // We must preserve the python path to our bundled app or local python
 function resolvePythonCmd() {
+    if (app.isPackaged) {
+        // Packaged builds must not trust VIRTUAL_ENV: prefer the bundled
+        // interpreter and otherwise fall back to the system Python.
+        const pythonDir = path.join(process.resourcesPath, 'python');
+        const bundledPython = process.platform === 'win32'
+            ? path.join(pythonDir, 'python.exe')
+            : path.join(pythonDir, 'bin', 'python');
+        if (fs.existsSync(bundledPython)) {
+            return bundledPython;
+        }
+        console.warn(
+            `Bundled Python interpreter not found at ${bundledPython}; falling back to system Python.`
+        );
+        return process.platform === 'win32' ? 'python' : 'python3';
+    }
+
+    // Development mode may use the active project virtual environment.
     const venv = process.env.VIRTUAL_ENV;
     if (venv) {
         const venvPython = process.platform === 'win32'
