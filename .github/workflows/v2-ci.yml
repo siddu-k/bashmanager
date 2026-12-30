@@ -2,7 +2,7 @@ name: bashmanager v2 CI
 
 on:
   push:
-    branches: [v2-rebuild]
+    branches: [main, master, v2-rebuild]
     paths:
       - 'v2/**'
       - '.github/workflows/v2-ci.yml'

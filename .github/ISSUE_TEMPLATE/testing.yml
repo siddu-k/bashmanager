@@ -44,10 +44,10 @@ body:
       description: Share the environment details in case the failure is caused by local setup or dependency issues.
       placeholder: |
         OS:
-        Python version:
         Node version:
-        Browser:
-        Package versions:
+        pnpm version:
+        Rust version:
+        Browser (if using browser preview):
         Other relevant details:
 
   - type: checkboxes

@@ -1,44 +1,25 @@
-# Node
+# Dependencies
 node_modules/
+
+# Build output
 dist/
 build/
 *.AppImage
 *.exe
-.DS_Store
+*.msi
+*.deb
+*.dmg
 
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-venv/
-env/
-.venv/
+# Tauri
+v2/src-tauri/target/
+v2/src-tauri/gen/schemas/
+
+# Environment
 .env
+.env.*
+!.env.example
 
-# DevShell specifics
-favorites.json
-locks.json
-devshell/
-*.dat
-*.pak
-*.so
-
-# Runtime/session state
-sessions.json
-
-# Logs & reliability data
-logs/
-logs/reliability/
-*.corrupted
-*.tmp
-
-# Workspace snapshots
-logs/workspaces/
-logs/workspaces/profiles/
-
-# Replay/session artifacts
-logs/sessions/
-
-# Local execution artifacts
-history.jsonl
-failed.json
+# Logs and local files
+*.log
+.DS_Store
+Thumbs.db

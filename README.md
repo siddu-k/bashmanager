@@ -1,274 +1,127 @@
-# DevShell
+# bashmanager
 
-DevShell is a lightweight, zero-database local script manager and execution environment. Built for developers and DevOps engineers, it provides a unified graphical interface to manage, edit, secure, and execute shell scripts across local directory structures.
+A local-first desktop workspace for shell scripts and everyday commands — built with Tauri 2, React 19, TypeScript, and Rust.
 
-## Core Features
+bashmanager keeps your scripts as plain files in a folder you choose, gives them a fast editor and runner, and records every execution locally so you can see what is reliable and what keeps failing.
 
-- **Zero-DB Architecture:** Operates entirely on the local file system. Scripts are read directly from a structured `scripts/` directory. State and security parameters are maintained in local JSON files (`locks.json`, `favorites.json`).
-- **Real-Time Execution Engine:** Utilizes Server-Sent Events (SSE) to stream subprocess outputs (stdout/stderr) immediately to the frontend.
-- **Multi-Tab Terminal:** Supports multiple terminal tabs in the UI; each tab runs independently but shares the same backend process manager.
-- **Persistent Execution History:** Stores timestamped command and script runs, failed executions, and per-run log files for later search and export.
-- **Process Resource Monitoring:** Tracks CPU and memory usage of the script process via psutil during execution. Child processes spawned by the script are not individually tracked.
-- **In-Memory Search Highlights:** Non-destructive DOM traversal algorithms allow live keyword grepping within active terminal streams.
-- **Local Password Locking:** Scripts can be securely locked behind a SHA-256 local hash (single-round, no salt) to prevent unauthorized reading or execution.
-- **GitHub Integration:** Pull scripts directly from public raw GitHub URLs via the interface.
-- **Execution History & Logs:** All script and command runs are recorded to logs/history.jsonl with exit codes, duration, and output excerpts. Logs are auto-pruned after 30 days or 250 files.
-- **Git PR Push (Experimental):** Scripts can be pushed to a branch and a GitHub pull request link generated via the /api/git/pr endpoint. This feature is experimental and requires git to be configured in the project directory.
+![stack](https://img.shields.io/badge/Tauri-2-24C8DB) ![stack](https://img.shields.io/badge/React-19-149ECA) ![stack](https://img.shields.io/badge/Rust-2021-000000) ![stack](https://img.shields.io/badge/SQLite-bundled-003B57)
 
-## System Architecture
+## Features
 
-The project follows a hybrid architecture easily packaged into standalone desktop executables.
+- **Script library** — browse a workspace folder as collections, search scripts, favourite the ones you use most, and create, rename, move, or delete scripts from the app.
+- **Editor** — CodeMirror 6 with shell highlighting, adjustable font size, word-wrap toggle, dirty-state protection, and `Ctrl/Cmd+S` saving.
+- **Runner** — run the current script with arguments or run an ad-hoc command; output streams live, can be cancelled, and is captured in full.
+- **Terminal** — an embedded real PTY session (xterm.js + portable-pty) opened in the workspace folder.
+- **Run history** — every execution is stored in SQLite with exit code, duration, arguments, status, and captured output; filter by status, search, and copy output.
+- **Insights** — run totals, success rate, average runtime, a 30-day activity chart, most active scripts, and recent failures.
+- **Script locks** — protect individual scripts with an Argon2id password hash; locked scripts require the password to open, run, rename, or delete.
+- **Workspaces** — switch to any local folder; each workspace has its own script library and run history namespace.
+- **Browser preview** — the UI also runs in a regular browser against an in-memory mock backend for design review and frontend work.
 
-- **Frontend:** Vanilla JavaScript, HTML5, and CSS3.
-- **Backend API:** Python (`Flask`). Handles file system I/O, cryptographic locking, OS subprocess management, and resource monitoring (`psutil`).
-- **Desktop Wrapper:** Electron. The application supports running as a native desktop application through Electron and `electron-builder`.
+## Stack
 
-## Security Specifications
+| Layer | Technology |
+| --- | --- |
+| Desktop shell | Tauri 2 |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Zustand |
+| Editor / terminal | CodeMirror 6, xterm.js |
+| Backend | Rust, SQLite via bundled `rusqlite`, `portable-pty`, `argon2` |
+| Tests | Vitest (frontend), `cargo test` (Rust) |
 
-To protect locked scripts from unauthorized access, DevShell uses a secure password storage and verification mechanism:
+## Repository layout
 
-- **Algorithm**: PBKDF2-HMAC-SHA256
-- **Salt**: 16-byte cryptographically secure random salt generated via `secrets.token_bytes()`
-- **Iterations**: 100,000 rounds of key stretching to prevent brute-force attacks
-- **Verification**: Constant-time comparison using `hmac.compare_digest()` to eliminate timing attack vectors
-- **Backward Compatibility**: Existing users with legacy unsalted SHA-256 hashes are automatically migrated to the secure PBKDF2 format after their first successful unlock.
+```
+.
+├─ v2/
+│  ├─ src/                  React frontend (components, store, api wrapper, mock backend)
+│  ├─ src-tauri/            Rust backend, Tauri config, icons
+│  ├─ index.html
+│  ├─ package.json
+│  └─ vite.config.ts
+└─ .github/
+   └─ workflows/v2-ci.yml   Frontend + Rust CI
+```
 
 ## Prerequisites
 
-- Python 3.8+
-- Node.js 18+ and npm (For the Electron wrapper)
-- A shell available in system PATH — bash (Linux/macOS), Git Bash, or WSL on Windows. On Windows, cmd.exe is used as fallback if no bash is found.
+- Node.js 20.19+ (developed on Node 26)
+- pnpm 10+ (developed on pnpm 12)
+- Rust 1.85+ stable with Cargo
+- Platform toolchain for Tauri 2:
+  - **Windows** — Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 10/11). Git Bash is auto-detected for running `.sh` scripts.
+  - **macOS** — Xcode Command Line Tools (`xcode-select --install`)
+  - **Linux** — `webkit2gtk-4.1`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler
 
-## ⚡ Quick Start (5 Minutes)
-
-Get DevShell running quickly with the minimum required setup.
-
-### 1. Clone the Repository
-
-```bash
-git clone <repository_url>
-cd bashmanager
-```
-
-### 2. Install Dependencies
-
-Install backend dependencies:
+## Getting started
 
 ```bash
-pip install -r requirements.txt
+cd v2
+pnpm install
+
+# Desktop app with hot reload
+pnpm tauri dev
+
+# Browser preview against the mock backend (http://localhost:1420)
+pnpm dev:web
 ```
 
-Install frontend/Electron dependencies:
+The desktop app seeds the default workspace (`Documents/bashmanager`) with a few example scripts the first time it is created empty. Set `BASHMANAGER_WORKSPACE=/path/to/folder` to override the default for a launch.
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev:web` | Vite dev server with the in-memory mock backend |
+| `pnpm tauri dev` | Run the full desktop app |
+| `pnpm check` | TypeScript type check |
+| `pnpm test` | Frontend unit tests (Vitest) |
+| `pnpm build` | Type check and production frontend bundle |
+| `pnpm tauri build` | Build native installers/packages |
+
+Rust checks and tests run from `v2/src-tauri`:
 
 ```bash
-npm install
+cargo check
+cargo test
 ```
 
-### 3. Run DevShell
+## How it works
 
-#### Recommended: Desktop Mode (Electron)
+### Workspaces and files
 
-Launch the full desktop interface:
+A workspace is an ordinary folder. bashmanager scans it (up to 6 levels deep) for script files with the extensions `.sh`, `.bash`, `.zsh`, `.fish`, `.ps1`, `.bat`, and `.cmd`. Directories appear as collections in the library. All edits are saved directly to the files — there is no hidden database copy of script source.
 
-```bash
-npm start
-```
+### Execution
 
-#### Alternative: Web Mode (Browser)
+- Bash-family scripts run through the detected interpreter (shebang, `bash`, or platform shell) with the workspace as the working directory.
+- PowerShell and batch scripts run with PowerShell / `cmd.exe` on Windows.
+- Processes are spawned asynchronously with streamed output; cancelling sends a process-group termination.
+- The last 200,000 characters of output are kept per run to bound database growth.
 
-Run the Flask backend locally:
+### Local data
 
-```bash
-python app.py
-```
+- **SQLite database:** `<app data dir>/bashmanager.sqlite3` with `settings`, `favorites`, `locks`, and `runs` tables. On Windows this is under `%APPDATA%`, on macOS under `~/Library/Application Support`, and on Linux under `~/.local/share`, inside the app identifier folder `app.bashmanager.desktop`.
+- **Preferences** (editor font size, wrap, inspector visibility, last view) are stored in `localStorage`.
+- **Locks** store only Argon2id hashes with random salts; passwords never leave the machine.
 
-Then open:
+bashmanager makes no network requests of its own. Everything stays on the local machine.
 
-```text
-http://127.0.0.1:5000
-```
+## Keyboard shortcuts
 
-### ✅ Expected Result
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl/Cmd + K` | Open command palette |
+| `Ctrl/Cmd + S` | Save current script |
+| `Ctrl/Cmd + Enter` | Run current script |
+| `Ctrl/Cmd + B` | Toggle inspector |
+| `Ctrl/Cmd + 1–4` | Switch between Scripts, Terminal, Runs, Insights |
+| `/` | Focus script search |
+| `N` | New script |
 
-You should see the DevShell interface launch and be able to:
+## Browser preview vs. desktop
 
-* Browse local scripts
-* Execute commands/scripts
-* View terminal output
-* Manage script execution locally
+When `window.__TAURI_INTERNALS__` is absent (plain browser), `src/lib/api.ts` routes calls to `src/lib/mock.ts`: an in-memory workspace with seeded scripts, simulated runs, a mock terminal, and fake analytics. This mode is for UI development and visual QA only — no real files are read or executed. Folder browsing, native process execution, and persistent SQLite storage require the desktop app.
 
-### 🛠 Common Setup Issues
+## CI
 
-**Python not found**
-
-Ensure Python 3.8+ is installed and available in system PATH.
-
-**npm not found**
-
-Install Node.js 18+ and verify:
-
-```bash
-node -v
-npm -v
-```
-
-**Port 5000 already in use**
-
-Use a different port:
-
-```bash
-DEVSHELL_PORT=5001 python app.py
-```
-
-or start Desktop Mode (`npm start`) which can automatically select a free port.
-
-## Installation
-
-### 1. Clone the Repository
-
-```bash
-git clone <repository_url>
-cd bashmanager
-```
-
-### 2. Backend Setup
-
-It is highly recommended to use a virtual environment for the Python backend dependencies.
-
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Frontend / Desktop Setup
-
-Install Node dependencies required for the Electron frontend integration.
-
-```bash
-npm install
-```
-
-## Running the Application
-
-### Desktop Mode (Electron)
-To launch the application as a standalone desktop interface (Highly Recommended):
-
-```bash
-npm start
-```
-
-### Web Mode (Backend Only)
-Alternatively, start the Python Flask server to host the web interface locally on your browser.
-
-```bash
-python app.py
-```
-
-By default the server listens on **port 5000** at `http://127.0.0.1:5000`. Set `DEVSHELL_PORT` to use another port (empty `DEVSHELL_PORT` is treated as unset):
-
-```bash
-DEVSHELL_PORT=5001 python app.py
-```
-
-### Port conflicts (macOS and Electron)
-
-On macOS, **AirPlay Receiver** often uses port 5000. In **Desktop Mode** (`npm start`), DevShell automatically picks the next free port on `127.0.0.1` (5000–5100) and passes it to Flask via `DEVSHELL_PORT`. If the backend cannot start or bind, you get an error dialog instead of a blank window.
-
-Override manually (both modes):
-
-```bash
-export DEVSHELL_PORT=8080
-npm start
-```
-
-Invalid values (e.g. `abc`, `99999`, `-1`) show a startup error in Electron or exit with a clear message when running `python app.py` directly.
-
-**Manual checks:** occupy port 5000 (`python -m http.server 5000`), then `npm start` — UI should load on 5001+; `DEVSHELL_PORT=5000 npm start` while 5000 is busy — startup error, not infinite loading.
-
-### Building Distributables (Linux)
-To compile the Electron application into a standalone `.AppImage` distribution:
-
-```bash
-npm run build
-```
-
-## Project Scope & Structure
-
-- `app.py`: Main Flask application, API routing, subprocess handling, and SSE response generation.
-- `logs/`: Persistent execution history, failed-command records, and per-run `.log` files.
-- `scripts/`: Root directory for user scripts. Any subdirectory is automatically treated as a script category.
-- `ui/`: Contains all frontend assets (`index.html`, `style.css`, `app.js`).
-- `main.js`: Electron initialization and window management.
-
-## Contributing Guidelines
-
-Contributions from the open-source community are welcome. Please adhere to the following technical guidelines when submitting pull requests:
-
-1. **Keep Dependencies Minimal:** The core philosophy of DevShell is lightweight execution. Avoid introducing complex external npm packages, compilers, or heavy Python frameworks.
-2. **Vanilla Frontend System:** Core UI features should be implemented in Vanilla JS/CSS without reliance on build steps (e.g., React, Vue, Tailwind).
-3. **Cross-Platform Compatibility:** Ensure OS subprocess invocations account for both Windows architectures (via Git Bash/WSL/cmd) and native POSIX Linux systems. Avoid hardcoding OS-specific file paths.
-4. **Code Formatting:** Adhere strictly to PEP-8 for Python components and standard modern JS styling.
-
-> GitHub Actions automatically runs ShellCheck on all `.sh` files to ensure shell script quality and consistency.
-
-
-### Submission Process
-
-1. Fork the project.
-2. Create your designated feature branch (`git checkout -b feature/NewFeature`).
-3. Commit your changes logically (`git commit -m 'Add NewFeature'`).
-4. Push to the branch (`git push origin feature/NewFeature`).
-5. Open a Pull Request detailing the technical changes and architectural impact.
-
-## Contributors
-
-Thanks to all the amazing people who contribute to **bashmanager** 🚀
-
-<p align="center">
-  <a href="https://github.com/siddu-k/bashmanager/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=siddu-k/bashmanager" alt="Contributors"/>
-  </a>
-</p>
-
-<br>
-
-## Project Support
-
-<p align="center">
-  <a href="https://github.com/siddu-k/bashmanager/stargazers">
-    <img src="https://img.shields.io/github/stars/siddu-k/bashmanager?style=social" alt="Stars">
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/siddu-k/bashmanager/network/members">
-    <img src="https://img.shields.io/github/forks/siddu-k/bashmanager?style=social" alt="Forks">
-  </a>
-</p>
-
-## License
-
-This project is licensed under the [MIT License](LICENSE).
-
-## Troubleshooting
-
-### Installation fails
-- Ensure you are using the supported Node.js version.
-- Run `npm install` or `npm ci`.
-- Delete `node_modules` and reinstall dependencies if necessary.
-
-### Environment variables not loading
-- Verify that a `.env` file exists.
-- Ensure all required variables are defined.
-- Restart the development server after making changes.
-
-## FAQ
-
-### How do I start the project?
-Run:
-
-```bash
-npm install
-npm run dev
-```
-
-### How do I report a bug?
-Please open a GitHub issue with reproduction steps and relevant logs.
-
+The `v2-ci.yml` workflow runs on changes under `v2/` and checks the frontend (type check, tests, production build) and the Rust backend (`cargo test`) on Linux. See `testing.md` for local test instructions.
