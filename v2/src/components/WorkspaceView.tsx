@@ -1,4 +1,5 @@
 import {
+  Copy,
   FileCode2,
   Folder,
   FolderOpen,
@@ -17,6 +18,10 @@ import {
 import { api } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { cn, copyText, errorMessage, lineCount, parentPath } from '../lib/utils';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Kbd } from '@/components/ui/kbd';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { CodeEditor } from './CodeEditor';
 import { Inspector } from './Inspector';
 import { RunConsole } from './RunConsole';
@@ -54,57 +59,58 @@ function EmptyWorkspace() {
   ];
 
   return (
-    <div className="grid-surface relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto bg-[#080b0a] p-8">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_12%,rgba(214,242,90,0.1),transparent_46%)]" />
-      <div className="pointer-events-none absolute -right-10 top-1/2 -translate-y-1/2 select-none font-mono text-[340px] font-bold leading-none tracking-[-0.1em] text-white/[0.022]">
+    <div className="grid-surface relative flex min-h-0 flex-1 items-center justify-center overflow-y-auto bg-background p-8">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.05),transparent_50%)]" />
+      <div className="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2 select-none font-mono text-[320px] font-bold leading-none tracking-[-0.1em] text-foreground/[0.025]">
         &gt;_
       </div>
 
       <div className="animate-rise relative z-10 w-full max-w-[560px]">
-        <div className="inline-flex items-center gap-2 rounded-full border border-line bg-panel-2/80 px-3 py-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#a9b8ae]">
-          <span className="h-1.5 w-1.5 rounded-full bg-lime" />
+        <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          <span className="size-1.5 rounded-full bg-foreground/70" />
           Local-first script workbench
         </div>
-        <h1 className="text-balance mt-5 text-[38px] font-semibold leading-[1.04] tracking-[-0.045em] text-ivory">
-          Your scripts deserve a <span className="text-lime">proper workbench.</span>
+        <h1 className="text-balance mt-5 text-[38px] font-semibold leading-[1.04] tracking-[-0.045em] text-foreground">
+          Your scripts deserve a <span className="text-muted-foreground">proper workbench.</span>
         </h1>
-        <p className="mt-4 max-w-[470px] text-[13.5px] leading-relaxed text-[#8fa096]">
-          This workspace is empty. Add shell scripts to the folder or create your first file — bashmanager
-          keeps everything local, organized, and one shortcut away from running.
+        <p className="mt-4 max-w-[470px] text-[13.5px] leading-relaxed text-muted-foreground">
+          This workspace is empty. Add shell scripts to the folder or create your first file —
+          bashmanager keeps everything local, organized, and one shortcut away from running.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
-          <button type="button" className="btn btn-primary btn-lg" onClick={openNewScript}>
-            <Plus size={16} strokeWidth={2.4} />
+          <Button size="lg" className="h-10 px-4" onClick={openNewScript}>
+            <Plus />
             Create first script
-          </button>
-          <button type="button" className="btn btn-outline btn-lg" onClick={() => void openFolder()}>
-            <FolderOpen size={15} />
+          </Button>
+          <Button variant="outline" size="lg" className="h-10 px-4" onClick={() => void openFolder()}>
+            <FolderOpen />
             Open folder
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-lg px-3"
+          </Button>
+          <Button
+            variant="ghost"
+            size="lg"
+            className="h-10 px-3 text-muted-foreground"
             onClick={() => setView('settings')}
           >
             Change workspace
-          </button>
+          </Button>
         </div>
 
         <div className="mt-9 grid grid-cols-3 gap-2.5">
           {features.map((feature) => (
             <div
               key={feature.title}
-              className="rounded-xl border border-line bg-panel/75 p-3.5 backdrop-blur-sm"
+              className="rounded-xl border border-border bg-card p-4 text-card-foreground"
             >
-              <feature.icon size={15} className="text-lime" />
-              <div className="mt-2.5 text-[12.5px] font-medium text-ivory">{feature.title}</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#7f9086]">{feature.text}</p>
+              <feature.icon size={16} className="text-muted-foreground" />
+              <div className="mt-2.5 text-[12.5px] font-medium text-foreground">{feature.title}</div>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{feature.text}</p>
             </div>
           ))}
         </div>
 
-        <div className="mt-5 flex items-center gap-2 font-mono text-[10.5px] text-faint">
+        <div className="mt-5 flex items-center gap-2 font-mono text-[10.5px] text-muted-foreground">
           <FolderOpen size={11} className="shrink-0" />
           <span className="truncate">{runtime?.workspacePath ?? 'Workspace folder'}</span>
         </div>
@@ -116,20 +122,20 @@ function EmptyWorkspace() {
 function NoSelection() {
   const openNewScript = useAppStore((state) => state.openNewScript);
   return (
-    <div className="grid-surface flex min-h-0 flex-1 flex-col items-center justify-center bg-[#080b0a] p-8 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-panel-2 text-lime shadow-[0_18px_50px_-24px_rgba(214,242,90,0.4)]">
+    <div className="grid-surface flex min-h-0 flex-1 flex-col items-center justify-center bg-background p-8 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-foreground">
         <FileCode2 size={20} />
       </div>
-      <h2 className="mt-4 text-[20px] font-semibold tracking-[-0.03em] text-ivory">
+      <h2 className="mt-4 text-[20px] font-semibold tracking-[-0.03em] text-foreground">
         Pick a script to begin
       </h2>
-      <p className="mt-2 max-w-[320px] text-[12.5px] leading-relaxed text-muted">
+      <p className="mt-2 max-w-[320px] text-[12.5px] leading-relaxed text-muted-foreground">
         Choose a script from the library to edit, inspect, and run it.
       </p>
-      <button type="button" className="btn btn-secondary mt-5" onClick={openNewScript}>
-        <Plus size={14} />
+      <Button variant="secondary" className="mt-5" onClick={openNewScript}>
+        <Plus />
         New script
-      </button>
+      </Button>
     </div>
   );
 }
@@ -169,9 +175,9 @@ export function WorkspaceView() {
   if (!detail) {
     if (loadingScript) {
       return (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-[#080b0a]">
-          <div className="flex items-center gap-2.5 text-[12.5px] text-muted">
-            <Loader2 size={16} className="animate-spin-slow text-lime" />
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-background">
+          <div className="flex items-center gap-2.5 text-[12.5px] text-muted-foreground">
+            <Loader2 size={16} className="animate-spin" />
             Opening script…
           </div>
         </div>
@@ -187,128 +193,154 @@ export function WorkspaceView() {
   const runningThisScript = activeRun?.path === detail.meta.path;
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-[62px] shrink-0 items-center justify-between gap-3 border-b border-line bg-[#0b100e] pl-5 pr-3">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <header className="flex h-[62px] shrink-0 items-center justify-between gap-3 border-b border-border bg-card/20 pl-5 pr-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-line bg-panel-2 text-lime">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary/50 text-foreground">
             <FileCode2 size={17} />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
+            <div className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground">
               <Folder size={9.5} />
               <span className="truncate">{category || 'root'}</span>
               {detail.meta.isLocked && (
                 <>
-                  <span className="text-line-strong">/</span>
-                  <Lock size={9.5} className="text-amber" />
-                  <span className="text-amber/80">locked</span>
+                  <span className="text-muted-foreground/50">/</span>
+                  <Lock size={9.5} className="text-warning" />
+                  <span className="text-warning">locked</span>
                 </>
               )}
             </div>
             <div className="mt-1 flex min-w-0 items-center gap-2">
-              <span className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ivory">
+              <span className="truncate text-[14px] font-semibold tracking-[-0.015em] text-foreground">
                 {fileName}
               </span>
               {dirty ? (
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber/20 bg-amber/[0.08] px-1.5 py-[1.5px] text-[9.5px] font-medium text-amber">
-                  <span className="h-1 w-1 rounded-full bg-amber" />
+                <Badge
+                  variant="outline"
+                  className="h-[18px] gap-1 border-warning/30 bg-warning/10 px-1.5 text-[9.5px] font-medium text-warning"
+                >
+                  <span className="size-1 rounded-full bg-warning" />
                   Unsaved
-                </span>
+                </Badge>
               ) : (
-                <span className="shrink-0 text-[10px] text-faint">Saved</span>
+                <span className="shrink-0 text-[10px] text-muted-foreground">Saved</span>
               )}
             </div>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            className={cn('icon-btn', detail.meta.isFavorite && 'is-active')}
-            onClick={() => void toggleFavorite(detail.meta.path)}
-            title={detail.meta.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            aria-label={detail.meta.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          >
-            <Star
-              size={15}
-              className={detail.meta.isFavorite ? 'fill-lime' : undefined}
-            />
-          </button>
-          <button
-            type="button"
-            className={cn(
-              'icon-btn',
-              detail.meta.isLocked && 'bg-amber/10 text-amber hover:bg-amber/15 hover:text-amber',
-            )}
-            onClick={() =>
-              detail.meta.isLocked
-                ? requestRemoveLock(detail.meta.path)
-                : openLockDialog(detail.meta.path)
-            }
-            title={detail.meta.isLocked ? 'Remove password lock' : 'Lock script with a password'}
-            aria-label={detail.meta.isLocked ? 'Remove password lock' : 'Lock script with a password'}
-          >
-            <Lock size={15} />
-          </button>
-          <button
-            type="button"
-            className={cn('icon-btn hidden min-[1380px]:inline-flex', inspectorOpen && 'is-active')}
-            onClick={toggleInspector}
-            title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-            aria-label="Toggle inspector"
-          >
-            <PanelRight size={15} />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className={cn(
+                  'text-muted-foreground hover:text-foreground',
+                  detail.meta.isFavorite && 'text-warning hover:text-warning',
+                )}
+                onClick={() => void toggleFavorite(detail.meta.path)}
+                aria-label={detail.meta.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              >
+                <Star className={cn(detail.meta.isFavorite && 'fill-warning')} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {detail.meta.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className={cn(
+                  'text-muted-foreground hover:text-foreground',
+                  detail.meta.isLocked && 'bg-warning/10 text-warning hover:bg-warning/15 hover:text-warning',
+                )}
+                onClick={() =>
+                  detail.meta.isLocked
+                    ? requestRemoveLock(detail.meta.path)
+                    : openLockDialog(detail.meta.path)
+                }
+                aria-label={detail.meta.isLocked ? 'Remove password lock' : 'Lock script with a password'}
+              >
+                <Lock />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {detail.meta.isLocked ? 'Remove password lock' : 'Lock script with a password'}
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className={cn(
+                  'hidden text-muted-foreground hover:text-foreground min-[1380px]:inline-flex',
+                  inspectorOpen && 'bg-secondary text-foreground',
+                )}
+                onClick={toggleInspector}
+                aria-label="Toggle inspector"
+              >
+                <PanelRight />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</TooltipContent>
+          </Tooltip>
 
-          <div className="mx-1.5 h-5 w-px bg-line" />
+          <div className="mx-1.5 h-5 w-px bg-border" />
 
-          <button
-            type="button"
-            className="btn btn-secondary"
+          <Button
+            variant="secondary"
             onClick={() => void saveCurrent()}
             disabled={!dirty}
             title="Save script (Ctrl S)"
           >
-            <Save size={14} />
+            <Save />
             Save
-          </button>
+          </Button>
 
           {runningThisScript ? (
-            <button
-              type="button"
-              className="btn btn-danger min-w-[82px]"
+            <Button
+              variant="destructive"
+              className="min-w-[84px]"
               onClick={() => void cancelCurrentRun()}
               title="Stop process"
             >
-              <Square size={11} fill="currentColor" />
+              <Square className="size-3 fill-current" />
               Stop
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="btn btn-primary min-w-[82px]"
+            <Button
+              className="min-w-[84px]"
               onClick={() => void runCurrent()}
               disabled={Boolean(activeRun)}
               title="Run script (Ctrl Enter)"
             >
-              <Play size={13.5} fill="currentColor" />
+              <Play className="size-3.5 fill-current" />
               Run
-            </button>
+            </Button>
           )}
         </div>
       </header>
 
-      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-line bg-[#0b100e] pl-5 pr-4">
+      <div className="flex h-[42px] shrink-0 items-center gap-2.5 border-b border-border bg-background pl-5 pr-4">
         <span
-          className="hidden shrink-0 items-center font-mono text-[11px] text-faint sm:flex"
+          className="hidden shrink-0 items-center font-mono text-[11px] text-muted-foreground sm:flex"
           title={`Run ${detail.meta.path}`}
         >
-          <span className="mr-1.5 text-lime">$</span>
-          <span className="max-w-[210px] truncate text-[#9caaa1]">
+          <span className="mr-1.5 text-muted-foreground/70">$</span>
+          <span className="max-w-[210px] truncate text-muted-foreground">
             {commandPrefix(detail.meta.path, detail.meta.extension, runtime?.shell)}
           </span>
         </span>
-        <span className="hidden h-4 w-px bg-line sm:block" />
+        <span className="hidden h-4 w-px bg-border sm:block" />
         <input
           value={runArgs}
           onChange={(event) => setRunArgs(event.target.value)}
@@ -319,15 +351,22 @@ export function WorkspaceView() {
             }
           }}
           placeholder="Add arguments… (use quotes for spaces)"
-          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[11.5px] text-ivory outline-none placeholder:text-faint/80"
+          className="h-full min-w-0 flex-1 bg-transparent font-mono text-[11.5px] text-foreground outline-none placeholder:text-muted-foreground/70"
           spellCheck={false}
           autoComplete="off"
           aria-label="Script arguments"
         />
-        <button
+        <div className="hidden items-center gap-1 text-[10px] text-muted-foreground md:flex" title="Run shortcut">
+          <Kbd>Ctrl</Kbd>
+          <Kbd>↵</Kbd>
+        </div>
+        <Button
           type="button"
-          className="hidden items-center gap-1 rounded-md px-1.5 py-1 text-[10px] text-faint transition-colors hover:bg-white/[0.04] hover:text-muted md:flex"
+          variant="ghost"
+          size="icon-sm"
+          className="hidden text-muted-foreground md:inline-flex"
           title="Copy run command"
+          aria-label="Copy run command"
           onClick={() => {
             const cmd = `${commandPrefix(detail.meta.path, detail.meta.extension, runtime?.shell)} ${runArgs}`.trim();
             void copyText(cmd).then((ok) =>
@@ -335,14 +374,13 @@ export function WorkspaceView() {
             );
           }}
         >
-          <span className="kbd">Ctrl</span>
-          <span className="kbd">↵</span>
-        </button>
+          <Copy className="size-3.5" />
+        </Button>
       </div>
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1 bg-[#0c110f]">
+          <div className="relative min-h-0 flex-1 bg-card/20">
             <CodeEditor
               value={draft}
               onChange={setDraft}
@@ -350,18 +388,18 @@ export function WorkspaceView() {
               wordWrap={wordWrap}
             />
             {detail.meta.isLocked && (
-              <div className="pointer-events-none absolute right-4 top-3 flex items-center gap-1.5 rounded-full border border-amber/20 bg-[#0d1210]/90 px-2 py-1 font-mono text-[9.5px] text-amber/90 backdrop-blur-sm">
+              <div className="pointer-events-none absolute right-4 top-3 flex items-center gap-1.5 rounded-full border border-warning/30 bg-background/90 px-2.5 py-1 font-mono text-[9.5px] text-warning backdrop-blur-sm">
                 <ShieldCheck size={10} />
                 unlocked for this session
               </div>
             )}
-            <div className="pointer-events-none absolute bottom-3 right-4 hidden items-center gap-2 rounded-md border border-line bg-[#0a0f0d]/90 px-2 py-1 font-mono text-[9.5px] text-faint backdrop-blur-sm sm:flex">
+            <div className="pointer-events-none absolute bottom-3 right-4 hidden items-center gap-2 rounded-md border border-border bg-background/90 px-2 py-1 font-mono text-[9.5px] text-muted-foreground backdrop-blur-sm sm:flex">
               <span>UTF-8</span>
-              <span className="text-line-strong">·</span>
+              <span className="text-muted-foreground/40">·</span>
               <span>LF</span>
-              <span className="text-line-strong">·</span>
+              <span className="text-muted-foreground/40">·</span>
               <span>{lineCount(draft)} lines</span>
-              <span className="text-line-strong">·</span>
+              <span className="text-muted-foreground/40">·</span>
               <span className="uppercase">{detail.meta.extension}</span>
             </div>
           </div>

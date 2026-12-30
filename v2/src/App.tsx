@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAppStore } from './lib/store';
 import { BrandMark, Wordmark } from './components/BrandMark';
 import { Rail } from './components/Rail';
@@ -20,13 +22,13 @@ import { Toaster } from './components/Toaster';
 
 function BootScreen() {
   return (
-    <div className="grid-surface relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-canvas">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_38%,rgba(214,242,90,0.09),transparent_50%)]" />
+    <div className="grid-surface relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-background">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.06),transparent_55%)]" />
       <div className="animate-rise relative flex flex-col items-center">
-        <BrandMark size={60} className="shadow-[0_24px_70px_-22px_rgba(214,242,90,0.55)]" />
+        <BrandMark size={60} className="shadow-lg" />
         <Wordmark className="mt-4" />
-        <div className="mt-7 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.16em] text-faint">
-          <Loader2 size={12} className="animate-spin-slow text-lime" />
+        <div className="mt-7 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground">
+          <Loader2 size={12} className="animate-spin" />
           Loading local workspace
         </div>
       </div>
@@ -36,30 +38,26 @@ function BootScreen() {
 
 function BootError({ message }: { message: string }) {
   return (
-    <div className="grid-surface flex h-full w-full items-center justify-center bg-canvas p-8">
-      <div className="w-full max-w-[460px] rounded-2xl border border-line-strong bg-panel p-6 shadow-float">
+    <div className="grid-surface flex h-full w-full items-center justify-center bg-background p-8">
+      <div className="w-full max-w-[460px] rounded-xl border border-border bg-card p-6 text-card-foreground shadow-lg">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-coral/25 bg-coral/[0.08] text-coral">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-destructive/25 bg-destructive/10 text-destructive">
             <AlertTriangle size={16} />
           </span>
           <div>
-            <h1 className="text-[16px] font-semibold tracking-[-0.02em] text-ivory">
+            <h1 className="text-[16px] font-semibold tracking-[-0.02em] text-foreground">
               bashmanager could not start
             </h1>
-            <p className="text-[11.5px] text-faint">The local workspace failed to initialize.</p>
+            <p className="text-[11.5px] text-muted-foreground">The local workspace failed to initialize.</p>
           </div>
         </div>
-        <pre className="selectable mt-4 max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-line bg-[#070b09] p-3 font-mono text-[11px] leading-relaxed text-[#ffb3a3]">
+        <pre className="selectable mt-4 max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words rounded-lg border border-destructive/20 bg-destructive/5 p-3 font-mono text-[11px] leading-relaxed text-destructive">
           {message}
         </pre>
-        <button
-          type="button"
-          className="btn btn-primary mt-4 w-full"
-          onClick={() => window.location.reload()}
-        >
-          <RotateCcw size={14} />
+        <Button className="mt-4 w-full" onClick={() => window.location.reload()}>
+          <RotateCcw />
           Reload bashmanager
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -101,7 +99,7 @@ export default function App() {
           state.confirmDialog ||
           state.newScriptOpen ||
           state.commandDialogOpen ||
-          document.querySelector('.modal-backdrop'),
+          document.querySelector('[role="dialog"]'),
       );
       if (dialogOpen) return;
 
@@ -148,30 +146,32 @@ export default function App() {
   if (!ready) return <BootScreen />;
 
   return (
-    <div className="flex h-full w-full overflow-hidden bg-canvas text-ivory">
-      <Rail onOpenPalette={() => setPaletteOpen(true)} />
+    <TooltipProvider delayDuration={250}>
+      <div className="flex h-full w-full overflow-hidden bg-background text-foreground">
+        <Rail onOpenPalette={() => setPaletteOpen(true)} />
 
-      <main className="flex min-h-0 min-w-0 flex-1">
-        {view === 'scripts' && (
-          <>
-            <LibraryPanel />
-            <WorkspaceView />
-          </>
-        )}
-        {view === 'terminal' && <TerminalView />}
-        {view === 'runs' && <HistoryView />}
-        {view === 'insights' && <InsightsView />}
-        {view === 'settings' && <SettingsView />}
-      </main>
+        <main className="flex min-h-0 min-w-0 flex-1">
+          {view === 'scripts' && (
+            <>
+              <LibraryPanel />
+              <WorkspaceView />
+            </>
+          )}
+          {view === 'terminal' && <TerminalView />}
+          {view === 'runs' && <HistoryView />}
+          {view === 'insights' && <InsightsView />}
+          {view === 'settings' && <SettingsView />}
+        </main>
 
-      <NewScriptDialog />
-      <CommandDialog />
-      <PasswordPrompt />
-      <LockDialog />
-      <RenameDialog />
-      <ConfirmDialog />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      <Toaster />
-    </div>
+        <NewScriptDialog />
+        <CommandDialog />
+        <PasswordPrompt />
+        <LockDialog />
+        <RenameDialog />
+        <ConfirmDialog />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <Toaster />
+      </div>
+    </TooltipProvider>
   );
 }

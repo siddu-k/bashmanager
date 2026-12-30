@@ -23,6 +23,10 @@ import {
   stripAnsi,
 } from '../lib/utils';
 import type { RunRecord } from '../types';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AnsiText } from './AnsiText';
 
 type StatusFilter = 'all' | 'success' | 'failed' | 'cancelled';
@@ -49,9 +53,9 @@ function timeLabel(iso: string): string {
 }
 
 function StatusIcon({ run, size = 15 }: { run: RunRecord; size?: number }) {
-  if (run.status === 'success') return <CheckCircle2 size={size} className="text-lime" />;
-  if (run.status === 'cancelled') return <Ban size={size} className="text-amber" />;
-  return <XCircle size={size} className="text-coral" />;
+  if (run.status === 'success') return <CheckCircle2 size={size} className="text-success" />;
+  if (run.status === 'cancelled') return <Ban size={size} className="text-warning" />;
+  return <XCircle size={size} className="text-destructive" />;
 }
 
 function statusLabel(run: RunRecord): string {
@@ -87,8 +91,7 @@ export function HistoryView() {
     });
   }, [runs, filter, query]);
 
-  const selected =
-    filtered.find((run) => run.id === selectedId) ?? filtered[0] ?? null;
+  const selected = filtered.find((run) => run.id === selectedId) ?? filtered[0] ?? null;
 
   const counts = useMemo(
     () => ({
@@ -120,107 +123,92 @@ export function HistoryView() {
   let previousDay = '';
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[#080b0a]">
-      <header className="flex h-[62px] shrink-0 items-center justify-between gap-4 border-b border-line bg-[#0b100e] px-5">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background">
+      <header className="flex h-[62px] shrink-0 items-center justify-between gap-4 border-b border-border bg-card/20 px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-sky/20 bg-sky/[0.07] text-sky">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary/50 text-foreground">
             <History size={17} />
           </div>
           <div className="min-w-0">
-            <h1 className="text-[14px] font-semibold tracking-[-0.015em] text-ivory">Run history</h1>
-            <p className="mt-0.5 truncate text-[11px] text-faint">
+            <h1 className="text-[14px] font-semibold tracking-[-0.015em] text-foreground">Run history</h1>
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
               {runs.length} recorded execution{runs.length === 1 ? '' : 's'} — stored locally
             </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
+          <Button
+            variant="secondary"
             onClick={openCommandDialog}
             title="Run a one-off command and save it to history"
           >
-            <SquareTerminal size={13} />
+            <SquareTerminal />
             Run command
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
+          </Button>
+          <Button
+            variant="ghost"
+            className="text-muted-foreground"
             onClick={requestClearRuns}
             disabled={runs.length === 0}
             title="Clear all run history"
           >
-            <Eraser size={13} />
+            <Eraser />
             Clear
-          </button>
+          </Button>
         </div>
       </header>
 
-      <div className="flex h-[48px] shrink-0 items-center justify-between gap-3 border-b border-line bg-[#0a0f0d] px-5">
-        <div className="flex items-center gap-1 rounded-xl border border-line bg-panel p-1">
-          {filters.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={cn(
-                'flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[11.5px] font-medium transition-colors',
-                filter === item.id
-                  ? 'bg-panel-4 text-ivory shadow-[inset_0_1px_0_rgba(238,241,230,0.05)]'
-                  : 'text-faint hover:text-muted',
-              )}
-            >
-              {item.label}
-              <span
-                className={cn(
-                  'font-mono text-[9.5px]',
-                  filter === item.id ? 'text-lime' : 'text-faint',
-                )}
-              >
-                {item.count}
-              </span>
-            </button>
-          ))}
-        </div>
+      <div className="flex h-[48px] shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-5">
+        <Tabs value={filter} onValueChange={(value) => setFilter(value as StatusFilter)}>
+          <TabsList className="h-8 bg-secondary/60">
+            {filters.map((item) => (
+              <TabsTrigger key={item.id} value={item.id} className="gap-1.5 px-2.5 text-xs">
+                {item.label}
+                <span className="font-mono text-[10px] text-muted-foreground">{item.count}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         <div className="relative w-[230px]">
           <Search
             size={13}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+            className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-muted-foreground"
           />
-          <input
+          <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search runs…"
-            className="input h-[32px] pl-8 text-[12px]"
+            className="h-8 pl-8 text-xs md:text-xs"
             spellCheck={false}
           />
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <div className="flex w-[372px] shrink-0 flex-col border-r border-line bg-panel">
+        <div className="flex w-[372px] shrink-0 flex-col border-r border-border bg-background">
           <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
             {filtered.length === 0 ? (
-              <div className="mx-2 mt-10 rounded-xl border border-dashed border-line-strong px-5 py-8 text-center">
-                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-panel-2 text-faint">
+              <div className="mx-2 mt-10 rounded-xl border border-dashed border-border px-5 py-8 text-center">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-secondary/50 text-muted-foreground">
                   <Clock size={17} />
                 </div>
-                <p className="mt-3 text-[12.5px] font-medium text-ivory">
+                <p className="mt-3 text-[12.5px] font-medium text-foreground">
                   {runs.length === 0 ? 'No runs recorded yet' : 'No matching runs'}
                 </p>
-                <p className="mt-1 text-[11.5px] leading-relaxed text-faint">
+                <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
                   {runs.length === 0
                     ? 'Run a script from the workspace or execute a quick command to populate history.'
                     : 'Try a different filter or search term.'}
                 </p>
                 {runs.length === 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm mt-3.5"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3.5"
                     onClick={() => setView('scripts')}
                   >
                     Go to scripts
-                  </button>
+                  </Button>
                 )}
               </div>
             ) : (
@@ -238,18 +226,18 @@ export function HistoryView() {
                       type="button"
                       onClick={() => setSelectedId(run.id)}
                       className={cn(
-                        'group mb-1 flex w-full items-center gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition-all duration-150',
+                        'group mb-1 flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2.5 text-left transition-colors duration-150',
                         active
-                          ? 'border-line-strong bg-panel-3 shadow-[inset_0_1px_0_rgba(238,241,230,0.04)]'
-                          : 'border-transparent hover:border-line hover:bg-panel-2/70',
+                          ? 'border-border bg-secondary/70 shadow-sm'
+                          : 'border-transparent hover:bg-muted/40',
                       )}
                     >
                       <span
                         className={cn(
-                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border',
-                          run.status === 'success' && 'border-lime/20 bg-lime/[0.06]',
-                          run.status === 'failed' && 'border-coral/20 bg-coral/[0.06]',
-                          run.status === 'cancelled' && 'border-amber/20 bg-amber/[0.06]',
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border',
+                          run.status === 'success' && 'border-success/25 bg-success/10',
+                          run.status === 'failed' && 'border-destructive/25 bg-destructive/10',
+                          run.status === 'cancelled' && 'border-warning/25 bg-warning/10',
                         )}
                       >
                         <StatusIcon run={run} size={14} />
@@ -257,26 +245,26 @@ export function HistoryView() {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1.5">
                           {run.kind === 'script' ? (
-                            <FileCode2 size={10.5} className="shrink-0 text-faint" />
+                            <FileCode2 size={10.5} className="shrink-0 text-muted-foreground" />
                           ) : (
-                            <SquareTerminal size={10.5} className="shrink-0 text-sky/80" />
+                            <SquareTerminal size={10.5} className="shrink-0 text-muted-foreground" />
                           )}
                           <span
                             className={cn(
                               'truncate font-mono text-[11.5px] font-medium',
-                              active ? 'text-ivory' : 'text-[#d2dad4] group-hover:text-ivory',
+                              active ? 'text-foreground' : 'text-foreground/85 group-hover:text-foreground',
                             )}
                           >
                             {run.title}
                           </span>
                         </span>
-                        <span className="mt-1 flex items-center gap-1.5 text-[10.5px] text-faint">
+                        <span className="mt-1 flex items-center gap-1.5 text-[10.5px] text-muted-foreground">
                           <span>{timeLabel(run.startedAt)}</span>
-                          <span className="text-line-strong">·</span>
+                          <span className="text-muted-foreground/40">·</span>
                           <span>{formatDuration(run.durationMs)}</span>
                           {run.args.length > 0 && (
                             <>
-                              <span className="text-line-strong">·</span>
+                              <span className="text-muted-foreground/40">·</span>
                               <span className="truncate font-mono text-[9.5px]">
                                 {run.args.join(' ')}
                               </span>
@@ -284,17 +272,19 @@ export function HistoryView() {
                           )}
                         </span>
                       </span>
-                      <span
+                      <Badge
+                        variant="outline"
                         className={cn(
-                          'shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[9.5px]',
-                          run.status === 'success' && 'border-lime/15 bg-lime/[0.05] text-[#b8cf70]',
-                          run.status === 'failed' && 'border-coral/15 bg-coral/[0.05] text-[#ff9885]',
+                          'rounded-md px-1.5 py-0.5 font-mono text-[9.5px] font-normal',
+                          run.status === 'success' && 'border-success/25 bg-success/10 text-success',
+                          run.status === 'failed' &&
+                            'border-destructive/25 bg-destructive/10 text-destructive',
                           run.status === 'cancelled' &&
-                            'border-amber/15 bg-amber/[0.05] text-amber/80',
+                            'border-warning/25 bg-warning/10 text-warning',
                         )}
                       >
                         {run.exitCode === null ? '—' : `exit ${run.exitCode}`}
-                      </span>
+                      </Badge>
                     </button>
                   </div>
                 );
@@ -303,14 +293,14 @@ export function HistoryView() {
           </div>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col bg-[#080b0a]">
+        <div className="flex min-w-0 flex-1 flex-col bg-background">
           {!selected ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-line bg-panel-2 text-faint">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground">
                 <History size={19} />
               </div>
-              <p className="mt-4 text-[14px] font-medium text-ivory">Run details</p>
-              <p className="mt-1 max-w-[280px] text-[12px] leading-relaxed text-muted">
+              <p className="mt-4 text-[14px] font-medium text-foreground">Run details</p>
+              <p className="mt-1 max-w-[280px] text-[12px] leading-relaxed text-muted-foreground">
                 Select a run from the timeline to inspect its command, exit status, and captured
                 output.
               </p>
@@ -321,52 +311,58 @@ export function HistoryView() {
                 <div className="flex min-w-0 items-start gap-3">
                   <div
                     className={cn(
-                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border',
-                      selected.status === 'success' && 'border-lime/25 bg-lime/[0.07]',
-                      selected.status === 'failed' && 'border-coral/25 bg-coral/[0.07]',
-                      selected.status === 'cancelled' && 'border-amber/25 bg-amber/[0.07]',
+                      'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border',
+                      selected.status === 'success' && 'border-success/25 bg-success/10',
+                      selected.status === 'failed' && 'border-destructive/25 bg-destructive/10',
+                      selected.status === 'cancelled' && 'border-warning/25 bg-warning/10',
                     )}
                   >
                     <StatusIcon run={selected} size={18} />
                   </div>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="truncate font-mono text-[15px] font-semibold tracking-[-0.02em] text-ivory">
+                      <h2 className="truncate font-mono text-[15px] font-semibold tracking-[-0.02em] text-foreground">
                         {selected.title}
                       </h2>
-                      <span className="rounded-md border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                      <Badge
+                        variant="secondary"
+                        className="rounded-md px-1.5 py-0.5 font-mono text-[9px] font-normal uppercase tracking-[0.1em] text-muted-foreground"
+                      >
                         {selected.kind}
-                      </span>
-                      <span
+                      </Badge>
+                      <Badge
+                        variant="outline"
                         className={cn(
-                          'rounded-md border px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.08em]',
-                          selected.status === 'success' && 'border-lime/20 bg-lime/[0.06] text-[#c5dd73]',
-                          selected.status === 'failed' && 'border-coral/20 bg-coral/[0.06] text-[#ff9885]',
-                          selected.status === 'cancelled' && 'border-amber/20 bg-amber/[0.06] text-amber',
+                          'rounded-md px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-[0.08em]',
+                          selected.status === 'success' &&
+                            'border-success/25 bg-success/10 text-success',
+                          selected.status === 'failed' &&
+                            'border-destructive/25 bg-destructive/10 text-destructive',
+                          selected.status === 'cancelled' &&
+                            'border-warning/25 bg-warning/10 text-warning',
                         )}
                       >
                         {statusLabel(selected)}
-                      </span>
+                      </Badge>
                     </div>
-                    <p className="mt-1 text-[11.5px] text-faint">
+                    <p className="mt-1 text-[11.5px] text-muted-foreground">
                       {formatFullDateTime(selected.startedAt)} · {formatRelativeTime(selected.startedAt)}
                     </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     onClick={() => void copySelectedOutput()}
                     disabled={!selected.output}
                   >
-                    <Copy size={12.5} />
+                    <Copy className="size-3.5" />
                     Copy output
-                  </button>
+                  </Button>
                   {selected.kind === 'script' && scriptExists && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm"
+                    <Button
+                      size="sm"
                       onClick={() => {
                         if (!selected) return;
                         void selectScript(selected.target);
@@ -374,45 +370,45 @@ export function HistoryView() {
                       }}
                     >
                       Open script
-                      <ExternalLink size={12} />
-                    </button>
+                      <ExternalLink className="size-3" />
+                    </Button>
                   )}
                 </div>
               </div>
 
               <div className="mt-5 grid shrink-0 grid-cols-2 gap-2.5 lg:grid-cols-4">
-                <div className="rounded-xl border border-line bg-panel/70 px-3.5 py-3">
+                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
                   <div className="mono-label text-[9px]">Exit code</div>
-                  <div className="mt-1.5 font-mono text-[18px] font-semibold tracking-tight text-ivory">
+                  <div className="mt-1.5 font-mono text-[18px] font-semibold tracking-tight text-foreground">
                     {selected.exitCode === null ? '—' : selected.exitCode}
                   </div>
                 </div>
-                <div className="rounded-xl border border-line bg-panel/70 px-3.5 py-3">
+                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
                   <div className="mono-label flex items-center gap-1 text-[9px]">
                     <Timer size={10} /> Duration
                   </div>
-                  <div className="mt-1.5 font-mono text-[18px] font-semibold tracking-tight text-ivory">
+                  <div className="mt-1.5 font-mono text-[18px] font-semibold tracking-tight text-foreground">
                     {formatDuration(selected.durationMs)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-line bg-panel/70 px-3.5 py-3">
+                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
                   <div className="mono-label text-[9px]">Kind</div>
-                  <div className="mt-1.5 text-[15px] font-semibold capitalize tracking-tight text-ivory">
+                  <div className="mt-1.5 text-[15px] font-semibold capitalize tracking-tight text-foreground">
                     {selected.kind}
                   </div>
                 </div>
-                <div className="rounded-xl border border-line bg-panel/70 px-3.5 py-3">
+                <div className="rounded-xl border border-border bg-card px-3.5 py-3">
                   <div className="mono-label text-[9px]">Arguments</div>
-                  <div className="mt-1.5 truncate font-mono text-[14px] font-medium text-ivory">
+                  <div className="mt-1.5 truncate font-mono text-[14px] font-medium text-foreground">
                     {selected.args.length === 0 ? '—' : selected.args.length}
                   </div>
                 </div>
               </div>
 
-              <div className="mt-3 shrink-0 rounded-xl border border-line bg-panel/70 px-3.5 py-2.5">
+              <div className="mt-3 shrink-0 rounded-xl border border-border bg-card px-3.5 py-2.5">
                 <div className="mono-label mb-1.5 text-[9px]">Command</div>
-                <div className="selectable flex items-start gap-2 whitespace-pre-wrap break-all font-mono text-[11.5px] leading-relaxed text-[#c4d0c8]">
-                  <span className="select-none text-lime">$</span>
+                <div className="selectable flex items-start gap-2 whitespace-pre-wrap break-all font-mono text-[11.5px] leading-relaxed text-foreground/90">
+                  <span className="select-none text-muted-foreground">$</span>
                   <span>{selected.command}</span>
                 </div>
               </div>
@@ -420,15 +416,15 @@ export function HistoryView() {
               <div className="mt-3 flex min-h-0 flex-1 flex-col">
                 <div className="mb-2 flex shrink-0 items-center justify-between">
                   <div className="mono-label">Captured output</div>
-                  <span className="font-mono text-[10px] text-faint">
+                  <span className="font-mono text-[10px] text-muted-foreground">
                     {stripAnsi(selected.output).length.toLocaleString()} chars
                   </span>
                 </div>
-                <div className="selectable min-h-[120px] flex-1 overflow-y-auto rounded-xl border border-line bg-[#070b09] p-4">
+                <div className="selectable min-h-[120px] flex-1 overflow-y-auto rounded-xl border border-border bg-card/40 p-4">
                   {selected.output ? (
                     <AnsiText text={selected.output} />
                   ) : (
-                    <div className="flex h-full min-h-[100px] items-center justify-center text-[12px] text-faint">
+                    <div className="flex h-full min-h-[100px] items-center justify-center text-[12px] text-muted-foreground">
                       No output was captured for this run.
                     </div>
                   )}

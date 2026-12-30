@@ -8,12 +8,12 @@ export const shellLanguage = StreamLanguage.define(shell);
 export const editorTheme = EditorView.theme(
   {
     '&': {
-      color: '#eef1e6',
+      color: '#fafafa',
       backgroundColor: 'transparent',
       height: '100%',
     },
     '.cm-content': {
-      caretColor: '#d6f25a',
+      caretColor: '#fafafa',
       padding: '18px 0 96px',
     },
     '.cm-line': {
@@ -21,24 +21,24 @@ export const editorTheme = EditorView.theme(
       lineHeight: '1.7',
     },
     '.cm-cursor, .cm-dropCursor': {
-      borderLeftColor: '#d6f25a',
+      borderLeftColor: '#fafafa',
     },
     '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
       {
-        backgroundColor: 'rgba(214, 242, 90, 0.2)',
+        backgroundColor: 'rgba(255, 255, 255, 0.16)',
       },
     '.cm-gutters': {
       backgroundColor: 'transparent',
-      color: '#3f4d46',
+      color: '#525252',
       border: 'none',
       paddingLeft: '12px',
     },
     '.cm-activeLineGutter': {
       backgroundColor: 'transparent',
-      color: '#d6f25a',
+      color: '#fafafa',
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(238, 241, 230, 0.028)',
+      backgroundColor: 'rgba(255, 255, 255, 0.035)',
     },
     '.cm-scroller': {
       fontFamily: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
@@ -52,16 +52,16 @@ export const editorTheme = EditorView.theme(
 );
 
 const highlightStyle = HighlightStyle.define([
-  { tag: tags.comment, color: '#5f6e65', fontStyle: 'italic' },
-  { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.moduleKeyword], color: '#ffb454' },
-  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: '#b8dc72' },
-  { tag: [tags.variableName, tags.special(tags.variableName)], color: '#74c7ec' },
-  { tag: [tags.definition(tags.variableName), tags.function(tags.variableName)], color: '#d6f25a' },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: '#ff9480' },
-  { tag: [tags.operator, tags.punctuation, tags.separator, tags.bracket], color: '#93a198' },
-  { tag: [tags.propertyName, tags.attributeName], color: '#eef1e6' },
-  { tag: tags.meta, color: '#7e8f85' },
-  { tag: tags.invalid, color: '#ff7356', textDecoration: 'underline' },
+  { tag: tags.comment, color: '#737373', fontStyle: 'italic' },
+  { tag: [tags.keyword, tags.controlKeyword, tags.operatorKeyword, tags.moduleKeyword], color: '#c4b5fd' },
+  { tag: [tags.string, tags.special(tags.string), tags.regexp], color: '#86efac' },
+  { tag: [tags.variableName, tags.special(tags.variableName)], color: '#93c5fd' },
+  { tag: [tags.definition(tags.variableName), tags.function(tags.variableName)], color: '#fcd34d' },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: '#fca5a5' },
+  { tag: [tags.operator, tags.punctuation, tags.separator, tags.bracket], color: '#a3a3a3' },
+  { tag: [tags.propertyName, tags.attributeName], color: '#e5e5e5' },
+  { tag: tags.meta, color: '#8a8a8a' },
+  { tag: tags.invalid, color: '#f87171', textDecoration: 'underline' },
 ]);
 
 export const shellHighlighting = syntaxHighlighting(highlightStyle);

@@ -1,5 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { cn } from '../lib/utils';
 
 interface ModalProps {
@@ -7,6 +13,7 @@ interface ModalProps {
   onClose: () => void;
   title?: ReactNode;
   eyebrow?: string;
+  description?: string;
   children: ReactNode;
   footer?: ReactNode;
   widthClass?: string;
@@ -20,70 +27,59 @@ export function Modal({
   onClose,
   title,
   eyebrow,
+  description,
   children,
   footer,
-  widthClass = 'max-w-[460px]',
-  centered = false,
+  widthClass = 'sm:max-w-[460px]',
   closeOnBackdrop = true,
   showClose = true,
 }: ModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
-
-  if (!open) return null;
-
   return (
-    <div
-      className={cn('modal-backdrop', centered && 'centered')}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && closeOnBackdrop) onClose();
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
-      role="presentation"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className={cn('modal-card', widthClass)}
-        onMouseDown={(event) => event.stopPropagation()}
+      <DialogContent
+        showCloseButton={showClose}
+        className={cn('gap-0 overflow-hidden p-0', widthClass)}
+        onEscapeKeyDown={(event) => {
+          if (!closeOnBackdrop) event.preventDefault();
+        }}
+        onPointerDownOutside={(event) => {
+          if (!closeOnBackdrop) event.preventDefault();
+        }}
+        onInteractOutside={(event) => {
+          if (!closeOnBackdrop) event.preventDefault();
+        }}
       >
-        {(title || showClose) && (
-          <div className="flex items-start justify-between gap-4 px-5 pt-5">
-            <div className="min-w-0">
-              {eyebrow && <div className="mono-label mb-1.5">{eyebrow}</div>}
-              {title && (
-                <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-ivory">
+        <div className="flex items-start justify-between gap-4 px-6 pb-1 pr-12 pt-5">
+          <div className="min-w-0">
+            {title ? (
+              <>
+                {eyebrow && <div className="mono-label mb-1.5">{eyebrow}</div>}
+                <DialogTitle className="text-[17px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
                   {title}
-                </h2>
-              )}
-            </div>
-            {showClose && (
-              <button
-                type="button"
-                className="icon-btn -mr-2 -mt-1.5 shrink-0"
-                onClick={onClose}
-                aria-label="Close dialog"
-              >
-                <X size={16} />
-              </button>
+                </DialogTitle>
+              </>
+            ) : (
+              <DialogTitle className="sr-only">Dialog</DialogTitle>
+            )}
+            {description && (
+              <DialogDescription className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                {description}
+              </DialogDescription>
             )}
           </div>
-        )}
-        <div className="px-5 pb-5 pt-4">{children}</div>
+        </div>
+        <div className="px-6 pb-5 pt-4">{children}</div>
         {footer && (
-          <div className="flex items-center justify-end gap-2 border-t border-line px-5 py-4">
+          <DialogFooter className="mx-0 mb-0 flex-row flex-wrap items-center justify-end gap-2 rounded-b-xl border-t border-border bg-muted/30 px-6 py-4">
             {footer}
-          </div>
+          </DialogFooter>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
