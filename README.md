@@ -60,6 +60,14 @@ bashmanager gives that folder a proper workspace:
 - Inspect script details, protection status, reliability stats, and recent runs in the inspector.
 - Captures up to 200,000 characters of output per run.
 
+### Exe Queue
+
+- Attach multiple scripts to a queue and run them sequentially from a wireframe canvas.
+- Drag script and shared-variable nodes around the canvas; wires show execution order, variable inputs, and captured stdout.
+- Shared variables are exposed to step processes as environment variables and can be interpolated into arguments with `{{VAR}}` placeholders.
+- Capture a step's stdout into a shared variable so later steps can reuse the result.
+- Configure whether execution stops on the first failure, stream combined queue output, copy or clear the log, and cancel a running queue.
+
 ### Terminal
 
 - Embedded real PTY session powered by `portable-pty` and xterm.js.
@@ -180,10 +188,11 @@ Directories become collections in the library. Top-level scripts appear under **
 | `Ctrl/Cmd + Shift + O` | Switch workspace (desktop) |
 | `Ctrl/Cmd + ,` | Open settings (desktop) |
 | `Ctrl/Cmd + 1` | Go to Scripts |
-| `Ctrl/Cmd + 2` | Go to Terminal |
-| `Ctrl/Cmd + 3` | Go to Runs |
-| `Ctrl/Cmd + 4` | Go to Insights |
-| `Ctrl/Cmd + 5` | Go to Settings |
+| `Ctrl/Cmd + 2` | Go to Exe Queue |
+| `Ctrl/Cmd + 3` | Go to Terminal |
+| `Ctrl/Cmd + 4` | Go to Runs |
+| `Ctrl/Cmd + 5` | Go to Insights |
+| `Ctrl/Cmd + 6` | Go to Settings |
 | `Ctrl/Cmd + W` | Close window (desktop) |
 | `Ctrl/Cmd + Q` | Quit bashmanager (desktop) |
 | `/` | Focus script search |
@@ -198,6 +207,16 @@ Directories become collections in the library. Top-level scripts appear under **
 ### Ad-hoc commands
 
 Use the command palette or the command dialog to run a shell command in the workspace folder without creating a script first. Ad-hoc runs are recorded in history just like script runs.
+
+### Exe Queue
+
+Open **Exe Queue** from the sidebar (or `Ctrl/Cmd + 2`) to build a sequential script pipeline on a canvas:
+
+- Click or drag scripts from the left panel onto the canvas to add steps. Reorder them with the up/down controls or by arranging the canvas.
+- Add shared variables as canvas nodes. Their values are passed to every step as environment variables, and `{{VARIABLE}}` placeholders inside step arguments are replaced with the current value before running.
+- Give a step a **Capture stdout** variable name to save its trimmed output into that shared variable after a successful run. Later steps can then read it as an environment variable or `{{VARIABLE}}`.
+- Use **Run queue** to execute steps in order, stream output, and stop the queue from the same button. Invalid variables, missing scripts, or locked scripts are surfaced before or during the run.
+- Queue configuration and shared variable values are saved locally per workspace.
 
 ## Configuration and local data
 

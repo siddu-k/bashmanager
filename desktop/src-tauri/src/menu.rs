@@ -43,17 +43,20 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     let view_scripts = MenuItemBuilder::with_id("view-scripts", "Scripts")
         .accelerator("CmdOrCtrl+1")
         .build(app)?;
-    let view_terminal = MenuItemBuilder::with_id("view-terminal", "Terminal")
+    let view_queue = MenuItemBuilder::with_id("view-queue", "Exe Queue")
         .accelerator("CmdOrCtrl+2")
         .build(app)?;
-    let view_runs = MenuItemBuilder::with_id("view-runs", "Run History")
+    let view_terminal = MenuItemBuilder::with_id("view-terminal", "Terminal")
         .accelerator("CmdOrCtrl+3")
         .build(app)?;
-    let view_insights = MenuItemBuilder::with_id("view-insights", "Insights")
+    let view_runs = MenuItemBuilder::with_id("view-runs", "Run History")
         .accelerator("CmdOrCtrl+4")
         .build(app)?;
-    let view_settings = MenuItemBuilder::with_id("view-settings", "Settings")
+    let view_insights = MenuItemBuilder::with_id("view-insights", "Insights")
         .accelerator("CmdOrCtrl+5")
+        .build(app)?;
+    let view_settings = MenuItemBuilder::with_id("view-settings", "Settings")
+        .accelerator("CmdOrCtrl+6")
         .build(app)?;
 
     let documentation = MenuItemBuilder::with_id("documentation", "Documentation").build(app)?;
@@ -92,6 +95,7 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&toggle_inspector)
         .separator()
         .item(&view_scripts)
+        .item(&view_queue)
         .item(&view_terminal)
         .item(&view_runs)
         .item(&view_insights)

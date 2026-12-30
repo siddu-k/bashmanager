@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -6,10 +7,12 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use uuid::Uuid;
 
+use crate::db::Database;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    Analytics, Bootstrap, CommandRequest, RunEvent, RunRecord, RunRequest, RuntimeInfo,
-    ScriptDetail, ScriptMeta, TerminalEvent, TerminalOpenRequest, TerminalSessionInfo,
+    Analytics, Bootstrap, CommandRequest, QueueConfig, RunEvent, RunRecord, RunRequest,
+    RuntimeInfo, ScriptDetail, ScriptMeta, TerminalEvent, TerminalOpenRequest,
+    TerminalSessionInfo,
 };
 use crate::runner::{self, RunSpec};
 use crate::security::{hash_password, verify_password};
@@ -98,6 +101,7 @@ pub fn build_bootstrap(state: &AppState) -> AppResult<Bootstrap> {
         .map_err(|_| AppError::msg("Database is unavailable"))?;
     let runs = db.list_runs(300)?;
     let analytics = db.analytics()?;
+    let queue = load_queue(&db, &workspace);
     drop(db);
     Ok(Bootstrap {
         runtime: build_runtime(state),
@@ -105,6 +109,7 @@ pub fn build_bootstrap(state: &AppState) -> AppResult<Bootstrap> {
         folders,
         runs,
         analytics,
+        queue,
     })
 }
 
@@ -118,6 +123,145 @@ async fn hash_password_async(password: String) -> AppResult<String> {
     tokio::task::spawn_blocking(move || hash_password(&password))
         .await
         .map_err(|e| AppError::msg(format!("Password hashing failed: {e}")))?
+}
+
+const MAX_ENV_VARS: usize = 64;
+const MAX_ENV_KEY_CHARS: usize = 64;
+const MAX_ENV_VALUE_CHARS: usize = 8_000;
+const MAX_ENV_TOTAL_CHARS: usize = 16_000;
+const MAX_QUEUE_STEPS: usize = 100;
+const MAX_ARGS_TEMPLATE_CHARS: usize = 10_000;
+
+fn is_valid_env_key(key: &str) -> bool {
+    let mut chars = key.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Shared Exe Queue variables are passed to child processes as environment
+/// variables, so validate names and sizes before they cross the process boundary.
+fn validate_env_map(env: &BTreeMap<String, String>) -> AppResult<()> {
+    if env.len() > MAX_ENV_VARS {
+        return Err(AppError::msg(format!(
+            "Too many shared variables (maximum {MAX_ENV_VARS})"
+        )));
+    }
+    let mut total_chars = 0usize;
+    for (key, value) in env {
+        if key.chars().count() > MAX_ENV_KEY_CHARS || !is_valid_env_key(key) {
+            return Err(AppError::msg(format!(
+                "Invalid variable name '{key}'. Use letters, numbers, and underscores, starting with a letter or underscore."
+            )));
+        }
+        if value.contains('\0') {
+            return Err(AppError::msg(format!(
+                "Variable '{key}' contains a null character"
+            )));
+        }
+        let chars = value.chars().count();
+        if chars > MAX_ENV_VALUE_CHARS {
+            return Err(AppError::msg(format!(
+                "Variable '{key}' is too long (maximum {MAX_ENV_VALUE_CHARS} characters)"
+            )));
+        }
+        total_chars += chars;
+        if total_chars > MAX_ENV_TOTAL_CHARS {
+            return Err(AppError::msg(format!(
+                "Shared variables are too large (maximum {MAX_ENV_TOTAL_CHARS} characters in total)"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_queue_config(queue: &QueueConfig) -> AppResult<()> {
+    if queue.steps.len() > MAX_QUEUE_STEPS {
+        return Err(AppError::msg(format!(
+            "An Exe Queue can contain at most {MAX_QUEUE_STEPS} steps"
+        )));
+    }
+    let mut step_ids = HashSet::new();
+    for (index, step) in queue.steps.iter().enumerate() {
+        let label = index + 1;
+        if step.id.trim().is_empty() {
+            return Err(AppError::msg(format!("Queue step {label} is missing an id")));
+        }
+        if !step_ids.insert(step.id.as_str()) {
+            return Err(AppError::msg(format!(
+                "Queue step {label} has a duplicate id"
+            )));
+        }
+        if step.script_path.trim().is_empty() {
+            return Err(AppError::msg(format!(
+                "Queue step {label} has no script attached"
+            )));
+        }
+        if step.args_template.chars().count() > MAX_ARGS_TEMPLATE_CHARS {
+            return Err(AppError::msg(format!(
+                "Arguments for queue step {label} are too long"
+            )));
+        }
+        let capture = step.capture_key.trim();
+        if !capture.is_empty()
+            && (capture.chars().count() > MAX_ENV_KEY_CHARS || !is_valid_env_key(capture))
+        {
+            return Err(AppError::msg(format!(
+                "Queue step {label} has an invalid capture variable name '{capture}'"
+            )));
+        }
+        if !step.x.is_finite() || !step.y.is_finite() {
+            return Err(AppError::msg(format!(
+                "Queue step {label} has an invalid canvas position"
+            )));
+        }
+    }
+    let mut variable_ids = HashSet::new();
+    let mut variable_keys = HashSet::new();
+    let mut env = BTreeMap::new();
+    for variable in &queue.variables {
+        if variable.id.trim().is_empty() {
+            return Err(AppError::msg("A shared variable is missing an id"));
+        }
+        if !variable_ids.insert(variable.id.as_str()) {
+            return Err(AppError::msg("Shared variables have duplicate ids"));
+        }
+        if !variable_keys.insert(variable.key.as_str()) {
+            return Err(AppError::msg(format!(
+                "Shared variable '{}' is defined more than once",
+                variable.key
+            )));
+        }
+        if !variable.x.is_finite() || !variable.y.is_finite() {
+            return Err(AppError::msg(format!(
+                "Shared variable '{}' has an invalid canvas position",
+                variable.key
+            )));
+        }
+        env.insert(variable.key.clone(), variable.value.clone());
+    }
+    validate_env_map(&env)
+}
+
+fn validate_queue_paths(workspace: &Path, queue: &QueueConfig) -> AppResult<()> {
+    for step in &queue.steps {
+        resolve_rel(workspace, &step.script_path)?;
+    }
+    Ok(())
+}
+
+fn queue_setting_key(workspace: &Path) -> String {
+    format!("exe_queue::{}", workspace.to_string_lossy())
+}
+
+fn load_queue(db: &Database, workspace: &Path) -> QueueConfig {
+    db.get_setting(&queue_setting_key(workspace))
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_str::<QueueConfig>(&raw).ok())
+        .unwrap_or_default()
 }
 
 fn lock_for(state: &AppState, clean: &str) -> AppResult<Option<String>> {
@@ -399,6 +543,21 @@ pub async fn remove_lock(
 }
 
 #[tauri::command]
+pub fn save_queue(state: State<'_, AppState>, queue: QueueConfig) -> AppResult<()> {
+    validate_queue_config(&queue)?;
+    let workspace = state.workspace_path();
+    validate_queue_paths(&workspace, &queue)?;
+    let raw = serde_json::to_string(&queue)
+        .map_err(|e| AppError::msg(format!("Could not serialize Exe Queue: {e}")))?;
+    let db = state
+        .db
+        .lock()
+        .map_err(|_| AppError::msg("Database is unavailable"))?;
+    db.set_setting(&queue_setting_key(&workspace), &raw)?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn set_workspace(state: State<'_, AppState>, path: String) -> AppResult<Bootstrap> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -481,6 +640,7 @@ pub async fn run_script(
     if !full.is_file() {
         return Err(AppError::NotFound(format!("Script not found: {clean}")));
     }
+    validate_env_map(&request.env)?;
     authorize_if_locked(
         &state,
         &clean,
@@ -509,6 +669,7 @@ pub async fn run_script(
         argv: prepared.args,
         cwd,
         shell_label: prepared.shell_label,
+        env: request.env,
     };
     runner::execute_run(&state, spec, on_event).await
 }
@@ -555,6 +716,7 @@ pub async fn run_command(
         argv: prepared.args,
         cwd,
         shell_label: prepared.shell_label,
+        env: BTreeMap::new(),
     };
     runner::execute_run(&state, spec, on_event).await
 }
@@ -670,6 +832,7 @@ pub fn seed_default_workspace(workspace: &Path) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::{QueueStepConfig, QueueVariableConfig};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_temp_dir(label: &str) -> PathBuf {
@@ -705,5 +868,101 @@ mod tests {
         assert!(!needs_setup);
         assert!(workspace.is_dir());
         let _ = fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn env_validation_accepts_shared_variables() {
+        let mut env = BTreeMap::new();
+        env.insert("RELEASE_TAG".into(), "v1.2.3".into());
+        env.insert("_target".into(), "production".into());
+        assert!(validate_env_map(&env).is_ok());
+    }
+
+    #[test]
+    fn env_validation_rejects_bad_names_and_sizes() {
+        let mut bad_key = BTreeMap::new();
+        bad_key.insert("1BAD".into(), "value".into());
+        assert!(validate_env_map(&bad_key).is_err());
+
+        let mut null_value = BTreeMap::new();
+        null_value.insert("SAFE".into(), "bad\0value".into());
+        assert!(validate_env_map(&null_value).is_err());
+
+        let mut too_long = BTreeMap::new();
+        too_long.insert("BIG".into(), "x".repeat(MAX_ENV_VALUE_CHARS + 1));
+        assert!(validate_env_map(&too_long).is_err());
+    }
+
+    fn sample_queue() -> QueueConfig {
+        QueueConfig {
+            steps: vec![QueueStepConfig {
+                id: "step-1".into(),
+                script_path: "hello.sh".into(),
+                args_template: "--name \"{{WHO}}\"".into(),
+                capture_key: "GREETING".into(),
+                x: 12.0,
+                y: 320.0,
+            }],
+            variables: vec![
+                QueueVariableConfig {
+                    id: "var-1".into(),
+                    key: "WHO".into(),
+                    value: "operator".into(),
+                    x: 40.0,
+                    y: 40.0,
+                },
+                QueueVariableConfig {
+                    id: "var-2".into(),
+                    key: "GREETING".into(),
+                    value: String::new(),
+                    x: 300.0,
+                    y: 40.0,
+                },
+            ],
+            stop_on_error: true,
+        }
+    }
+
+    #[test]
+    fn queue_config_roundtrips_and_validates() {
+        let queue = sample_queue();
+        assert!(validate_queue_config(&queue).is_ok());
+        let json = serde_json::to_string(&queue).unwrap();
+        assert!(json.contains("\"scriptPath\":\"hello.sh\""));
+        let parsed: QueueConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.steps.len(), 1);
+        assert_eq!(parsed.steps[0].capture_key, "GREETING");
+        assert!(validate_queue_config(&parsed).is_ok());
+    }
+
+    #[test]
+    fn queue_config_rejects_duplicate_and_invalid_entries() {
+        let mut duplicate = sample_queue();
+        duplicate.variables.push(QueueVariableConfig {
+            id: "var-3".into(),
+            key: "WHO".into(),
+            value: "again".into(),
+            x: 0.0,
+            y: 0.0,
+        });
+        assert!(validate_queue_config(&duplicate).is_err());
+
+        let mut bad_capture = sample_queue();
+        bad_capture.steps[0].capture_key = "not valid".into();
+        assert!(validate_queue_config(&bad_capture).is_err());
+
+        let mut bad_path = sample_queue();
+        bad_path.steps[0].script_path = "../escape.sh".into();
+        let workspace = unique_temp_dir("queue-paths");
+        fs::create_dir_all(&workspace).unwrap();
+        assert!(validate_queue_paths(&workspace, &bad_path).is_err());
+        let _ = fs::remove_dir_all(&workspace);
+    }
+
+    #[test]
+    fn queue_defaults_to_stop_on_error() {
+        let parsed: QueueConfig = serde_json::from_str("{}").unwrap();
+        assert!(parsed.steps.is_empty());
+        assert!(parsed.stop_on_error);
     }
 }

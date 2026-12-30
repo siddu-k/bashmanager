@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,6 +49,61 @@ pub struct RunRequest {
     pub args: Vec<String>,
     #[serde(default)]
     pub password: Option<String>,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueStepConfig {
+    pub id: String,
+    pub script_path: String,
+    #[serde(default)]
+    pub args_template: String,
+    #[serde(default)]
+    pub capture_key: String,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueVariableConfig {
+    pub id: String,
+    pub key: String,
+    #[serde(default)]
+    pub value: String,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueConfig {
+    #[serde(default)]
+    pub steps: Vec<QueueStepConfig>,
+    #[serde(default)]
+    pub variables: Vec<QueueVariableConfig>,
+    #[serde(default = "default_true")]
+    pub stop_on_error: bool,
+}
+
+impl Default for QueueConfig {
+    fn default() -> Self {
+        Self {
+            steps: Vec::new(),
+            variables: Vec::new(),
+            stop_on_error: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -142,6 +199,7 @@ pub struct Bootstrap {
     pub folders: Vec<String>,
     pub runs: Vec<RunRecord>,
     pub analytics: Analytics,
+    pub queue: QueueConfig,
 }
 
 #[derive(Debug, Clone, Serialize)]

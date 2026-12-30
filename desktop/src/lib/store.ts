@@ -2,15 +2,37 @@ import { create } from 'zustand';
 import { api } from './api';
 import {
   errorMessage,
+  formatDuration,
   isLockedError,
   parseArgs,
   randomId,
+  stripAnsi,
 } from './utils';
+import {
+  captureVariablePosition,
+  createEmptyQueue,
+  defaultStepPosition,
+  defaultVariablePosition,
+  isValidVariableKey,
+  MAX_QUEUE_STEPS,
+  MAX_QUEUE_VARIABLES,
+  MAX_VARIABLE_VALUE_CHARS,
+  nextVariableKey,
+  normalizeQueue,
+  renamePlaceholderKey,
+  resolveStepArgs,
+  validateQueueForRun,
+} from './queue';
 import type {
   Analytics,
   Bootstrap,
   ConfirmDialogState,
+  ExeQueue,
   PasswordPrompt,
+  QueueRunStatus,
+  QueueStep,
+  QueueStepRuntime,
+  QueueVariable,
   RunRecord,
   RuntimeInfo,
   ScriptDetail,
@@ -37,6 +59,15 @@ interface ActiveRun {
   runId: string;
   path: string;
   startedAt: number;
+}
+
+export interface ActiveQueueRun {
+  stepId: string | null;
+  runId: string | null;
+  startedAt: number;
+  index: number;
+  total: number;
+  cancelling?: boolean;
 }
 
 export const DEFAULT_PANEL_SIZES = {
@@ -168,6 +199,71 @@ const clearedScriptState: Partial<AppStore> = {
 
 let bootStarted = false;
 let toastSeq = 0;
+let queueSaveTimer: number | null = null;
+let queueSaveErrorShown = false;
+let queueRunSeq = 0;
+let queueCancelRequested = false;
+let queueActiveStepRunId: string | null = null;
+
+function scheduleQueueSave(queue: ExeQueue) {
+  if (queueSaveTimer !== null) window.clearTimeout(queueSaveTimer);
+  queueSaveTimer = window.setTimeout(() => {
+    queueSaveTimer = null;
+    void api
+      .saveQueue(queue)
+      .then(() => {
+        queueSaveErrorShown = false;
+      })
+      .catch((error) => {
+        if (queueSaveErrorShown) return;
+        queueSaveErrorShown = true;
+        useAppStore.getState().toast(`Could not save Exe Queue: ${errorMessage(error)}`, 'error');
+      });
+  }, 280);
+}
+
+function stopQueueRuntime() {
+  queueRunSeq += 1;
+  queueCancelRequested = true;
+  if (queueActiveStepRunId) {
+    const runId = queueActiveStepRunId;
+    queueActiveStepRunId = null;
+    void api.cancelRun(runId).catch(() => {});
+  }
+}
+
+function clearedQueueRuntime(): Partial<AppStore> {
+  return {
+    queueRunning: null,
+    queueStepRuns: {},
+    queueOutput: '',
+    queueStatus: 'idle',
+  };
+}
+
+function rewriteQueueScriptPath(oldPath: string, newPath: string) {
+  const state = useAppStore.getState();
+  if (!state.queue.steps.some((step) => step.scriptPath === oldPath)) return;
+  const queue: ExeQueue = {
+    ...state.queue,
+    steps: state.queue.steps.map((step) =>
+      step.scriptPath === oldPath ? { ...step, scriptPath: newPath } : step,
+    ),
+  };
+  useAppStore.setState({ queue });
+  scheduleQueueSave(queue);
+}
+
+function removeQueueStepsForPath(path: string) {
+  const state = useAppStore.getState();
+  if (!state.queue.steps.some((step) => step.scriptPath === path)) return;
+  const queue: ExeQueue = {
+    ...state.queue,
+    steps: state.queue.steps.filter((step) => step.scriptPath !== path),
+  };
+  useAppStore.setState({ queue });
+  scheduleQueueSave(queue);
+}
 
 export interface AppStore {
   ready: boolean;
@@ -194,6 +290,12 @@ export interface AppStore {
   runOutput: string;
   runResult: RunRecord | null;
   runError: string | null;
+
+  queue: ExeQueue;
+  queueRunning: ActiveQueueRun | null;
+  queueStepRuns: Record<string, QueueStepRuntime>;
+  queueOutput: string;
+  queueStatus: QueueRunStatus;
 
   editorFontSize: number;
   wordWrap: boolean;
@@ -228,6 +330,26 @@ export interface AppStore {
   runCurrent: () => Promise<void>;
   executeScript: (path: string, args: string[], password?: string) => Promise<void>;
   cancelCurrentRun: () => Promise<void>;
+
+  addQueueStep: (scriptPath: string, position?: { x: number; y: number }) => void;
+  removeQueueStep: (id: string) => void;
+  updateQueueStep: (
+    id: string,
+    patch: Partial<Pick<QueueStep, 'argsTemplate' | 'captureKey' | 'scriptPath'>>,
+  ) => void;
+  moveQueueStep: (id: string, x: number, y: number) => void;
+  reorderQueueStep: (id: string, direction: 'up' | 'down') => void;
+  addQueueVariable: (position?: { x: number; y: number }) => void;
+  renameQueueVariable: (id: string, key: string) => string | null;
+  setQueueVariableValue: (id: string, value: string) => void;
+  moveQueueVariable: (id: string, x: number, y: number) => void;
+  removeQueueVariable: (id: string) => void;
+  arrangeQueue: () => void;
+  setQueueStopOnError: (value: boolean) => void;
+  requestClearQueue: () => void;
+  clearQueueOutput: () => void;
+  runQueue: () => Promise<void>;
+  cancelQueueRun: () => Promise<void>;
 
   refreshScripts: () => Promise<void>;
   refreshHistory: () => Promise<void>;
@@ -294,6 +416,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
   runResult: null,
   runError: null,
 
+  queue: createEmptyQueue(),
+  queueRunning: null,
+  queueStepRuns: {},
+  queueOutput: '',
+  queueStatus: 'idle',
+
   editorFontSize: prefs.editorFontSize,
   wordWrap: prefs.wordWrap,
   inspectorOpen: prefs.inspectorOpen,
@@ -322,6 +450,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         folders: boot.folders ?? [],
         runs: boot.runs,
         analytics: boot.analytics,
+        queue: normalizeQueue(boot.queue),
         ready: true,
       });
       const first =
@@ -551,6 +680,501 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
+  addQueueStep(scriptPath, position) {
+    const state = get();
+    if (state.queueRunning) return;
+    if (!state.scripts.some((script) => script.path === scriptPath)) {
+      state.toast(`Script not found: ${scriptPath}`, 'error');
+      return;
+    }
+    if (state.queue.steps.length >= MAX_QUEUE_STEPS) {
+      state.toast(`An Exe Queue can contain at most ${MAX_QUEUE_STEPS} steps`, 'error');
+      return;
+    }
+    const spot = position ?? defaultStepPosition(state.queue.steps.length);
+    const step: QueueStep = {
+      id: `step-${randomId()}`,
+      scriptPath,
+      argsTemplate: '',
+      captureKey: '',
+      x: Math.max(0, Math.round(spot.x)),
+      y: Math.max(0, Math.round(spot.y)),
+    };
+    const queue: ExeQueue = { ...state.queue, steps: [...state.queue.steps, step] };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  removeQueueStep(id) {
+    if (get().queueRunning) return;
+    const state = get();
+    if (!state.queue.steps.some((step) => step.id === id)) return;
+    const queue: ExeQueue = {
+      ...state.queue,
+      steps: state.queue.steps.filter((step) => step.id !== id),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  updateQueueStep(id, patch) {
+    const state = get();
+    if (state.queueRunning) return;
+    if (!state.queue.steps.some((step) => step.id === id)) return;
+    let queue: ExeQueue = {
+      ...state.queue,
+      steps: state.queue.steps.map((step) => (step.id === id ? { ...step, ...patch } : step)),
+    };
+    if (patch.captureKey !== undefined) {
+      const capture = patch.captureKey.trim();
+      if (
+        isValidVariableKey(capture) &&
+        !queue.variables.some((variable) => variable.key === capture) &&
+        queue.variables.length < MAX_QUEUE_VARIABLES
+      ) {
+        const step = queue.steps.find((entry) => entry.id === id);
+        const spot = step ? captureVariablePosition(step) : defaultVariablePosition(queue.variables.length);
+        const variable: QueueVariable = {
+          id: `var-${randomId()}`,
+          key: capture,
+          value: '',
+          x: Math.max(0, Math.round(spot.x)),
+          y: Math.max(0, Math.round(spot.y)),
+        };
+        queue = { ...queue, variables: [...queue.variables, variable] };
+      }
+    }
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  moveQueueStep(id, x, y) {
+    if (get().queueRunning) return;
+    const state = get();
+    const queue: ExeQueue = {
+      ...state.queue,
+      steps: state.queue.steps.map((step) =>
+        step.id === id
+          ? { ...step, x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) }
+          : step,
+      ),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  reorderQueueStep(id, direction) {
+    if (get().queueRunning) return;
+    const state = get();
+    const steps = [...state.queue.steps];
+    const index = steps.findIndex((step) => step.id === id);
+    if (index === -1) return;
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= steps.length) return;
+    const current = steps[index];
+    const neighbor = steps[target];
+    steps[index] = { ...neighbor, x: current.x, y: current.y };
+    steps[target] = { ...current, x: neighbor.x, y: neighbor.y };
+    const queue: ExeQueue = { ...state.queue, steps };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  addQueueVariable(position) {
+    const state = get();
+    if (state.queueRunning) return;
+    if (state.queue.variables.length >= MAX_QUEUE_VARIABLES) {
+      state.toast(`An Exe Queue can share at most ${MAX_QUEUE_VARIABLES} variables`, 'error');
+      return;
+    }
+    const spot = position ?? defaultVariablePosition(state.queue.variables.length);
+    const variable: QueueVariable = {
+      id: `var-${randomId()}`,
+      key: nextVariableKey(state.queue.variables),
+      value: '',
+      x: Math.max(0, Math.round(spot.x)),
+      y: Math.max(0, Math.round(spot.y)),
+    };
+    const queue: ExeQueue = { ...state.queue, variables: [...state.queue.variables, variable] };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  renameQueueVariable(id, rawKey) {
+    const state = get();
+    if (state.queueRunning) return 'Stop the Exe Queue before renaming variables.';
+    const variable = state.queue.variables.find((entry) => entry.id === id);
+    if (!variable) return 'Variable not found.';
+    const key = rawKey.trim();
+    if (key === variable.key) return null;
+    if (!isValidVariableKey(key)) {
+      return 'Use letters, numbers, and underscores, starting with a letter or underscore (max 64 characters).';
+    }
+    if (state.queue.variables.some((entry) => entry.id !== id && entry.key === key)) {
+      return `A variable named "${key}" already exists.`;
+    }
+    const oldKey = variable.key;
+    const queue: ExeQueue = {
+      ...state.queue,
+      variables: state.queue.variables.map((entry) =>
+        entry.id === id ? { ...entry, key } : entry,
+      ),
+      steps: state.queue.steps.map((step) => ({
+        ...step,
+        argsTemplate: renamePlaceholderKey(step.argsTemplate, oldKey, key),
+        captureKey: step.captureKey === oldKey ? key : step.captureKey,
+      })),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+    return null;
+  },
+
+  setQueueVariableValue(id, value) {
+    if (get().queueRunning) return;
+    const state = get();
+    const nextValue = value.slice(0, MAX_VARIABLE_VALUE_CHARS);
+    const queue: ExeQueue = {
+      ...state.queue,
+      variables: state.queue.variables.map((variable) =>
+        variable.id === id ? { ...variable, value: nextValue } : variable,
+      ),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  moveQueueVariable(id, x, y) {
+    if (get().queueRunning) return;
+    const state = get();
+    const queue: ExeQueue = {
+      ...state.queue,
+      variables: state.queue.variables.map((variable) =>
+        variable.id === id
+          ? { ...variable, x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) }
+          : variable,
+      ),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  removeQueueVariable(id) {
+    if (get().queueRunning) return;
+    const state = get();
+    const variable = state.queue.variables.find((entry) => entry.id === id);
+    if (!variable) return;
+    const queue: ExeQueue = {
+      ...state.queue,
+      variables: state.queue.variables.filter((entry) => entry.id !== id),
+      steps: state.queue.steps.map((step) =>
+        step.captureKey === variable.key ? { ...step, captureKey: '' } : step,
+      ),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  arrangeQueue() {
+    if (get().queueRunning) return;
+    const state = get();
+    const queue: ExeQueue = {
+      ...state.queue,
+      steps: state.queue.steps.map((step, index) => ({
+        ...step,
+        ...defaultStepPosition(index),
+      })),
+      variables: state.queue.variables.map((variable, index) => ({
+        ...variable,
+        ...defaultVariablePosition(index),
+      })),
+    };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  setQueueStopOnError(value) {
+    if (get().queueRunning) return;
+    const queue: ExeQueue = { ...get().queue, stopOnError: value };
+    set({ queue });
+    scheduleQueueSave(queue);
+  },
+
+  requestClearQueue() {
+    const state = get();
+    if (state.queueRunning) {
+      state.toast('Stop the Exe Queue before clearing it', 'info');
+      return;
+    }
+    if (state.queue.steps.length === 0 && state.queue.variables.length === 0) {
+      state.toast('Exe Queue is already empty', 'info');
+      return;
+    }
+    const stepCount = state.queue.steps.length;
+    const variableCount = state.queue.variables.length;
+    set({
+      confirmDialog: {
+        kind: 'clear-queue',
+        title: 'Clear Exe Queue?',
+        message: `This removes ${stepCount} queued script${stepCount === 1 ? '' : 's'} and ${variableCount} shared variable${variableCount === 1 ? '' : 's'}. Script files themselves are not affected.`,
+        confirmLabel: 'Clear queue',
+        danger: true,
+      },
+    });
+  },
+
+  clearQueueOutput() {
+    set({ queueOutput: '' });
+  },
+
+  async runQueue() {
+    const state = get();
+    if (state.queueRunning) return;
+    const queue = state.queue;
+    const problem = validateQueueForRun(queue, state.scripts);
+    if (problem) {
+      state.toast(problem, 'error');
+      return;
+    }
+    const lockedStep = queue.steps.find((step) => {
+      const meta = state.scripts.find((script) => script.path === step.scriptPath);
+      return meta?.isLocked && !state.sessionPasswords[step.scriptPath];
+    });
+    if (lockedStep) {
+      set({
+        passwordPrompt: { mode: 'run', path: lockedStep.scriptPath, context: 'queue' },
+      });
+      return;
+    }
+
+    queueCancelRequested = false;
+    queueRunSeq += 1;
+    const runToken = queueRunSeq;
+    queueActiveStepRunId = null;
+
+    const values: Record<string, string> = {};
+    for (const variable of queue.variables) {
+      values[variable.key] = variable.value;
+    }
+    const initialRuns: Record<string, QueueStepRuntime> = {};
+    for (const step of queue.steps) {
+      initialRuns[step.id] = { status: 'queued' };
+    }
+
+    const startedAt = Date.now();
+    const total = queue.steps.length;
+    set({
+      queueRunning: { stepId: null, runId: null, startedAt, index: 0, total },
+      queueStepRuns: initialRuns,
+      queueOutput: '',
+      queueStatus: 'running',
+    });
+
+    let pending = '';
+    let flushTimer: number | null = null;
+    const flush = () => {
+      if (!pending) return;
+      const chunk = pending;
+      pending = '';
+      set((current) => ({ queueOutput: current.queueOutput + chunk }));
+    };
+    const scheduleFlush = () => {
+      if (flushTimer !== null) return;
+      flushTimer = window.setTimeout(() => {
+        flushTimer = null;
+        flush();
+      }, 40);
+    };
+    const appendOutput = (text: string) => {
+      pending += text;
+      scheduleFlush();
+    };
+    const clearFlush = () => {
+      if (flushTimer !== null) {
+        window.clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      flush();
+    };
+
+    let anyFailed = false;
+    let cancelled = false;
+
+    for (let index = 0; index < total; index += 1) {
+      if (queueCancelRequested || runToken !== queueRunSeq) {
+        cancelled = true;
+        break;
+      }
+      const step = queue.steps[index];
+      const env: Record<string, string> = { ...values };
+      const args = resolveStepArgs(step.argsTemplate, values);
+      const runId = randomId();
+      queueActiveStepRunId = runId;
+
+      appendOutput(
+        `\n▸ [${index + 1}/${total}] ${step.scriptPath}${args.length ? ` ${args.map((arg) => (/\s/.test(arg) ? JSON.stringify(arg) : arg)).join(' ')}` : ''}\n`,
+      );
+      set((current) => ({
+        queueRunning: {
+          stepId: step.id,
+          runId,
+          startedAt,
+          index,
+          total,
+        },
+        queueStepRuns: {
+          ...current.queueStepRuns,
+          [step.id]: { status: 'running' },
+        },
+      }));
+
+      let record: RunRecord | null = null;
+      let failureMessage = '';
+      try {
+        record = await api.runScript(
+          {
+            runId,
+            path: step.scriptPath,
+            args,
+            password: get().sessionPasswords[step.scriptPath],
+            env,
+          },
+          (event) => {
+            if (event.kind === 'output' && event.runId === runId) {
+              appendOutput(event.text);
+            }
+          },
+        );
+      } catch (error) {
+        failureMessage = errorMessage(error);
+      }
+      if (queueActiveStepRunId === runId) queueActiveStepRunId = null;
+      clearFlush();
+
+      if (runToken !== queueRunSeq) {
+        cancelled = true;
+        break;
+      }
+      if (queueCancelRequested) {
+        cancelled = true;
+        set((current) => ({
+          queueStepRuns: {
+            ...current.queueStepRuns,
+            [step.id]: {
+              status: 'cancelled',
+              exitCode: record?.exitCode ?? null,
+              durationMs: record?.durationMs,
+              output: record?.output ?? failureMessage,
+            },
+          },
+        }));
+        break;
+      }
+
+      if (!record) {
+        anyFailed = true;
+        appendOutput(`\n✗ ${step.scriptPath}: ${failureMessage || 'Could not start run'}\n`);
+        set((current) => ({
+          queueStepRuns: {
+            ...current.queueStepRuns,
+            [step.id]: { status: 'failed', exitCode: null, output: failureMessage },
+          },
+        }));
+        if (queue.stopOnError) break;
+        continue;
+      }
+
+      const succeeded = record.status === 'success';
+      const capture = step.captureKey.trim();
+      let capturedValue: string | undefined;
+      if (succeeded && capture) {
+        capturedValue = stripAnsi(record.output)
+          .replace(/\r\n/g, '\n')
+          .replace(/\n+$/, '')
+          .slice(0, MAX_VARIABLE_VALUE_CHARS);
+        values[capture] = capturedValue;
+      }
+
+      set((current) => {
+        const nextStepRuns = {
+          ...current.queueStepRuns,
+          [step.id]: {
+            status: succeeded ? ('success' as const) : ('failed' as const),
+            exitCode: record.exitCode,
+            durationMs: record.durationMs,
+            output: record.output,
+          },
+        };
+        if (capturedValue === undefined) {
+          return { queueStepRuns: nextStepRuns };
+        }
+        return {
+          queueStepRuns: nextStepRuns,
+          queue: {
+            ...current.queue,
+            variables: current.queue.variables.map((variable) =>
+              variable.key === capture ? { ...variable, value: capturedValue! } : variable,
+            ),
+          },
+        };
+      });
+      if (capturedValue !== undefined) scheduleQueueSave(get().queue);
+
+      if (!succeeded) {
+        anyFailed = true;
+        appendOutput(`\n✗ Step ${index + 1} failed with exit code ${record.exitCode ?? 'unknown'}\n`);
+        if (queue.stopOnError) break;
+      }
+    }
+
+    // Stop teardown (clear queue/workspace switch) already cleared runtime state.
+    if (runToken !== queueRunSeq) return;
+
+    const finishedStates = get().queueStepRuns;
+    const nextStepRuns: Record<string, QueueStepRuntime> = {};
+    for (const step of queue.steps) {
+      const runtime = finishedStates[step.id];
+      nextStepRuns[step.id] =
+        runtime && runtime.status !== 'queued' ? runtime : { status: 'skipped' };
+    }
+    const queueStatus: QueueRunStatus = cancelled ? 'cancelled' : anyFailed ? 'failed' : 'success';
+    const durationMs = Date.now() - startedAt;
+    appendOutput(
+      `\n${cancelled ? '■ Exe Queue cancelled' : anyFailed ? '✗ Exe Queue failed' : '✓ Exe Queue complete'} · ${formatDuration(durationMs)}\n`,
+    );
+    clearFlush();
+
+    set({
+      queueRunning: null,
+      queueStepRuns: nextStepRuns,
+      queueStatus,
+    });
+    queueActiveStepRunId = null;
+    if (cancelled) {
+      get().toast('Exe Queue cancelled', 'info');
+    } else if (anyFailed) {
+      get().toast('Exe Queue finished with errors', 'error');
+    } else {
+      get().toast('Exe Queue complete', 'success');
+    }
+    void get().refreshHistory();
+  },
+
+  async cancelQueueRun() {
+    const running = get().queueRunning;
+    if (!running) return;
+    queueCancelRequested = true;
+    set({ queueRunning: { ...running, cancelling: true } });
+    const runId = queueActiveStepRunId;
+    if (runId) {
+      try {
+        await api.cancelRun(runId);
+      } catch (error) {
+        get().toast(errorMessage(error), 'error');
+      }
+    }
+  },
+
   async refreshScripts() {
     try {
       const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
@@ -657,6 +1281,16 @@ export const useAppStore = create<AppStore>((set, get) => ({
       return;
     }
 
+    if (dialog.kind === 'clear-queue') {
+      stopQueueRuntime();
+      queueCancelRequested = false;
+      const queue = createEmptyQueue();
+      set({ ...clearedQueueRuntime(), queue });
+      scheduleQueueSave(queue);
+      get().toast('Exe Queue cleared', 'success');
+      return;
+    }
+
     if (dialog.kind === 'delete-script' && dialog.path) {
       const path = dialog.path;
       const meta = get().scripts.find((s) => s.path === path);
@@ -666,6 +1300,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
       try {
         await api.deleteScript(path);
+        removeQueueStepsForPath(path);
         const state = get();
         const nextPasswords = { ...state.sessionPasswords };
         delete nextPasswords[path];
@@ -800,6 +1435,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ renameDialog: { ...dialog, busy: true, error: undefined } });
     try {
       const updated = await api.renameScript(oldPath, target, cached);
+      rewriteQueueScriptPath(oldPath, updated.path);
       const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
       set((current) => {
         const nextPasswords = { ...current.sessionPasswords };
@@ -880,6 +1516,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
         set(openedScriptState(detail, get().runs, nextPasswords));
         return;
       }
+      if (prompt.mode === 'run' && prompt.context === 'queue') {
+        await api.readScript(prompt.path, password);
+        set({
+          sessionPasswords: { ...get().sessionPasswords, [prompt.path]: password },
+          passwordPrompt: null,
+        });
+        await get().runQueue();
+        return;
+      }
       if (prompt.mode === 'run') {
         await api.readScript(prompt.path, password);
         set({
@@ -891,6 +1536,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
       if (prompt.mode === 'delete') {
         await api.deleteScript(prompt.path, password);
+        removeQueueStepsForPath(prompt.path);
         const state = get();
         const nextPasswords = { ...state.sessionPasswords };
         delete nextPasswords[prompt.path];
@@ -907,6 +1553,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
       if (prompt.mode === 'rename' && prompt.newPath) {
         const updated = await api.renameScript(prompt.path, prompt.newPath, password);
+        rewriteQueueScriptPath(prompt.path, updated.path);
         const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
         set((current) => {
           const nextPasswords = { ...current.sessionPasswords };
@@ -959,6 +1606,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   async changeWorkspace(path) {
     try {
       const boot: Bootstrap = await api.setWorkspace(path);
+      stopQueueRuntime();
+      queueCancelRequested = false;
       set({
         runtime: { ...boot.runtime, needsWorkspaceSetup: false },
         scripts: boot.scripts,
@@ -966,6 +1615,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
         runs: boot.runs,
         analytics: boot.analytics,
         ...clearedScriptState,
+        ...clearedQueueRuntime(),
+        queue: normalizeQueue(boot.queue),
         sessionPasswords: {},
         passwordPrompt: null,
         lockDialog: null,
@@ -990,6 +1641,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
     try {
       const boot: Bootstrap = await api.setWorkspace(trimmed);
+      stopQueueRuntime();
+      queueCancelRequested = false;
       set({
         runtime: { ...boot.runtime, needsWorkspaceSetup: false },
         scripts: boot.scripts,
@@ -997,6 +1650,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
         runs: boot.runs,
         analytics: boot.analytics,
         ...clearedScriptState,
+        ...clearedQueueRuntime(),
+        queue: normalizeQueue(boot.queue),
         sessionPasswords: {},
         passwordPrompt: null,
         lockDialog: null,

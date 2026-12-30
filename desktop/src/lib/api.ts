@@ -4,6 +4,7 @@ import type {
   Analytics,
   Bootstrap,
   CommandRequest,
+  ExeQueue,
   RunEvent,
   RunRecord,
   RunRequest,
@@ -96,6 +97,11 @@ export const api = {
   removeLock(path: string, password: string): Promise<ScriptMeta> {
     if (!isTauriEnv()) return mockApi.removeLock(path, password);
     return invoke<ScriptMeta>('remove_lock', { path, password });
+  },
+
+  saveQueue(queue: ExeQueue): Promise<void> {
+    if (!isTauriEnv()) return mockApi.saveQueue(queue);
+    return invoke<void>('save_queue', { queue });
   },
 
   setWorkspace(path: string): Promise<Bootstrap> {

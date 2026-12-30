@@ -14,6 +14,7 @@ import {
   SquareTerminal,
   Star,
   Command as CommandIcon,
+  Workflow,
 } from 'lucide-react';
 import { useAppStore } from '../lib/store';
 import { cn } from '../lib/utils';
@@ -32,6 +33,7 @@ interface PaletteItem {
 
 const VIEW_ICONS: Record<View, typeof FileCode2> = {
   scripts: FileCode2,
+  queue: Workflow,
   terminal: SquareTerminal,
   runs: History,
   insights: Activity,
@@ -40,6 +42,7 @@ const VIEW_ICONS: Record<View, typeof FileCode2> = {
 
 const VIEW_LABELS: Record<View, string> = {
   scripts: 'Go to scripts',
+  queue: 'Go to Exe Queue',
   terminal: 'Go to terminal',
   runs: 'Go to run history',
   insights: 'Go to insights',
@@ -103,6 +106,18 @@ export function CommandPalette({
         icon: SquareTerminal,
         iconClass: 'text-lime',
         run: () => state.openCommandDialog(),
+      },
+      {
+        id: 'action-run-queue',
+        group: 'Actions',
+        label: 'Run Exe Queue',
+        keywords: 'queue batch sequence execute scripts canvas wireframe',
+        icon: Workflow,
+        iconClass: 'text-info',
+        run: () => {
+          state.setView('queue');
+          void state.runQueue();
+        },
       },
     );
 

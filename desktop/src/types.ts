@@ -1,4 +1,4 @@
-export type View = 'scripts' | 'terminal' | 'runs' | 'insights' | 'settings';
+export type View = 'scripts' | 'queue' | 'terminal' | 'runs' | 'insights' | 'settings';
 
 export interface ScriptMeta {
   path: string;
@@ -40,7 +40,48 @@ export interface RunRequest {
   path: string;
   args: string[];
   password?: string;
+  env?: Record<string, string>;
 }
+
+export interface QueueStep {
+  id: string;
+  scriptPath: string;
+  argsTemplate: string;
+  captureKey: string;
+  x: number;
+  y: number;
+}
+
+export interface QueueVariable {
+  id: string;
+  key: string;
+  value: string;
+  x: number;
+  y: number;
+}
+
+export interface ExeQueue {
+  steps: QueueStep[];
+  variables: QueueVariable[];
+  stopOnError: boolean;
+}
+
+export type QueueStepStatus =
+  | 'queued'
+  | 'running'
+  | 'success'
+  | 'failed'
+  | 'cancelled'
+  | 'skipped';
+
+export interface QueueStepRuntime {
+  status: QueueStepStatus;
+  exitCode?: number | null;
+  durationMs?: number;
+  output?: string;
+}
+
+export type QueueRunStatus = 'idle' | 'running' | 'success' | 'failed' | 'cancelled';
 
 export interface CommandRequest {
   runId: string;
@@ -119,6 +160,7 @@ export interface Bootstrap {
   folders: string[];
   runs: RunRecord[];
   analytics: Analytics;
+  queue: ExeQueue;
 }
 
 export interface TerminalOpenRequest {
@@ -157,10 +199,11 @@ export interface PasswordPrompt {
   newPath?: string;
   error?: string;
   busy?: boolean;
+  context?: 'script' | 'queue';
 }
 
 export interface ConfirmDialogState {
-  kind: 'delete-script' | 'clear-runs' | 'discard-switch';
+  kind: 'delete-script' | 'clear-runs' | 'discard-switch' | 'clear-queue';
   path?: string;
   title: string;
   message: string;

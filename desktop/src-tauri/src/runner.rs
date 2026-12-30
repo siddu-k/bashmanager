@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -25,6 +26,7 @@ pub struct RunSpec {
     pub argv: Vec<String>,
     pub cwd: PathBuf,
     pub shell_label: String,
+    pub env: BTreeMap<String, String>,
 }
 
 pub fn now_iso() -> String {
@@ -99,6 +101,7 @@ pub async fn execute_run(
     let mut command = Command::new(&spec.program);
     command
         .args(&spec.argv)
+        .envs(&spec.env)
         .current_dir(&spec.cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

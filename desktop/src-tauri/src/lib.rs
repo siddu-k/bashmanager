@@ -71,6 +71,7 @@ pub fn run() {
             commands::toggle_favorite,
             commands::set_lock,
             commands::remove_lock,
+            commands::save_queue,
             commands::set_workspace,
             commands::open_workspace_folder,
             commands::run_script,

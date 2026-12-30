@@ -5,6 +5,7 @@ import {
   History,
   Settings,
   SquareTerminal,
+  Workflow,
 } from 'lucide-react';
 import type { View } from '../types';
 import { useAppStore } from '../lib/store';
@@ -17,13 +18,15 @@ import { BrandMark } from './BrandMark';
 const NAV_ITEMS: Array<{
   id: View;
   label: string;
+  tooltip?: string;
   icon: typeof FileCode2;
   shortcut: string;
 }> = [
   { id: 'scripts', label: 'Scripts', icon: FileCode2, shortcut: '1' },
-  { id: 'terminal', label: 'Terminal', icon: SquareTerminal, shortcut: '2' },
-  { id: 'runs', label: 'Runs', icon: History, shortcut: '3' },
-  { id: 'insights', label: 'Insights', icon: Activity, shortcut: '4' },
+  { id: 'queue', label: 'Queue', tooltip: 'Exe Queue', icon: Workflow, shortcut: '2' },
+  { id: 'terminal', label: 'Terminal', icon: SquareTerminal, shortcut: '3' },
+  { id: 'runs', label: 'Runs', icon: History, shortcut: '4' },
+  { id: 'insights', label: 'Insights', icon: Activity, shortcut: '5' },
 ];
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -65,7 +68,7 @@ export function Rail({ onOpenPalette }: { onOpenPalette: () => void }) {
                   size="icon"
                   onClick={() => setView(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  aria-label={item.label}
+                  aria-label={item.tooltip ?? item.label}
                   className={cn(
                     'relative flex-col gap-1 rounded-xl text-muted-foreground',
                     active && 'bg-secondary text-foreground shadow-sm',
@@ -82,7 +85,7 @@ export function Rail({ onOpenPalette }: { onOpenPalette: () => void }) {
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="right" className="flex items-center gap-2">
-                {item.label}
+                {item.tooltip ?? item.label}
                 <Kbd>Ctrl {item.shortcut}</Kbd>
               </TooltipContent>
             </Tooltip>
@@ -127,7 +130,7 @@ export function Rail({ onOpenPalette }: { onOpenPalette: () => void }) {
           </TooltipTrigger>
           <TooltipContent side="right" className="flex items-center gap-2">
             Settings
-            <Kbd>Ctrl 5</Kbd>
+            <Kbd>Ctrl 6</Kbd>
           </TooltipContent>
         </Tooltip>
         <Tooltip>

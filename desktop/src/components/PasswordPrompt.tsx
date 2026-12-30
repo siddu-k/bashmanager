@@ -57,7 +57,16 @@ export function PasswordPrompt() {
   }, [prompt?.mode, prompt?.path, prompt?.newPath]);
 
   if (!prompt) return null;
-  const copy = COPY[prompt.mode] ?? COPY.open;
+  const queueRun = prompt.mode === 'run' && prompt.context === 'queue';
+  const copy = queueRun
+    ? {
+        eyebrow: 'Protected queue step',
+        title: 'Enter password to run queue',
+        description:
+          'A script in the Exe Queue is locked. Enter its password to start the queue; it is remembered for this session.',
+        action: 'Unlock & run queue',
+      }
+    : (COPY[prompt.mode] ?? COPY.open);
   const danger = prompt.mode === 'delete';
   const busy = Boolean(prompt.busy);
 

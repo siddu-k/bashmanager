@@ -2,6 +2,7 @@ import type {
   Analytics,
   Bootstrap,
   CommandRequest,
+  ExeQueue,
   RunEvent,
   RunRecord,
   RunRequest,
@@ -12,6 +13,7 @@ import type {
   TerminalOpenRequest,
   TerminalSessionInfo,
 } from '../types';
+import { normalizeQueue } from './queue';
 
 interface MockScript extends ScriptMeta {
   content: string;
@@ -254,9 +256,14 @@ function assertScriptExtension(path: string) {
   }
 }
 
-function outputFor(path: string, title: string, args: string[]): string {
+function outputFor(
+  path: string,
+  title: string,
+  args: string[],
+  env: Record<string, string> = {},
+): string {
   if (path === 'hello.sh') {
-    return `Hello, ${args[0] || 'operator'}.\nHost: workstation-01\nWhen: ${new Date().toISOString()}\nWhere: ${mockRuntime.workspacePath}\n`;
+    return `Hello, ${args[0] || env.WHO || 'operator'}.\nHost: workstation-01\nWhen: ${new Date().toISOString()}\nWhere: ${mockRuntime.workspacePath}\n`;
   }
   if (path === 'deploy/release.sh') {
     return [
@@ -329,6 +336,7 @@ function outputFor(path: string, title: string, args: string[]): string {
 }
 
 const MOCK_WORKSPACE_KEY = 'bashmanager.mock.workspace';
+const MOCK_QUEUE_KEY = 'bashmanager.mock.queue.v1';
 
 function readStoredMockWorkspace(): string | null {
   try {
@@ -341,6 +349,36 @@ function readStoredMockWorkspace(): string | null {
 function storeMockWorkspace(path: string) {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(MOCK_WORKSPACE_KEY, path);
+  } catch {
+    // Best-effort persistence for the browser preview.
+  }
+}
+
+function readStoredMockQueue(): ExeQueue {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(MOCK_QUEUE_KEY) : null;
+    return normalizeQueue(raw ? JSON.parse(raw) : null);
+  } catch {
+    return normalizeQueue(null);
+  }
+}
+
+function cloneQueue(queue: ExeQueue): ExeQueue {
+  return {
+    steps: queue.steps.map((step) => ({ ...step })),
+    variables: queue.variables.map((variable) => ({ ...variable })),
+    stopOnError: queue.stopOnError,
+  };
+}
+
+let mockQueue: ExeQueue = readStoredMockQueue();
+
+async function saveQueue(queue: ExeQueue): Promise<void> {
+  mockQueue = cloneQueue(normalizeQueue(queue));
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(MOCK_QUEUE_KEY, JSON.stringify(mockQueue));
+    }
   } catch {
     // Best-effort persistence for the browser preview.
   }
@@ -554,6 +592,7 @@ function bootstrap(): Bootstrap {
     folders: sortedFolders(),
     runs: runs.slice(0, 400),
     analytics: computeAnalytics(),
+    queue: cloneQueue(mockQueue),
   };
 }
 
@@ -707,7 +746,7 @@ async function runScript(request: RunRequest, onEvent: (event: RunEvent) => void
   const started = new Date();
   const startedAt = started.toISOString();
   onEvent({ kind: 'started', runId: request.runId, pid: 4821, shell: 'bash' });
-  const fullOutput = outputFor(script.path, script.path, request.args);
+  const fullOutput = outputFor(script.path, script.path, request.args, request.env);
   const failed = script.path === 'examples/http-check.sh' && request.args.length === 0;
   const lines = fullOutput.split(/(?<=\n)/);
   const startMs = Date.now();
@@ -927,6 +966,7 @@ export const mockApi = {
   toggleFavorite,
   setLock,
   removeLock,
+  saveQueue,
   setWorkspace,
   openWorkspaceFolder: async () => undefined,
   runScript,

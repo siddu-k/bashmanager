@@ -15,6 +15,7 @@ let lastAction: { action: string; at: number } | null = null;
 
 const VIEW_ACTIONS: Record<string, View> = {
   'view-scripts': 'scripts',
+  'view-queue': 'queue',
   'view-terminal': 'terminal',
   'view-runs': 'runs',
   'view-insights': 'insights',
@@ -96,7 +97,8 @@ export function menuActionForShortcut(event: KeyboardEvent): string | null {
     case '3':
     case '4':
     case '5':
-      return `view-${['scripts', 'terminal', 'runs', 'insights', 'settings'][Number(key) - 1]}`;
+    case '6':
+      return `view-${['scripts', 'queue', 'terminal', 'runs', 'insights', 'settings'][Number(key) - 1]}`;
     default:
       return null;
   }

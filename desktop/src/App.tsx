@@ -9,6 +9,7 @@ import { BrandMark, Wordmark } from './components/BrandMark';
 import { Rail } from './components/Rail';
 import { LibraryPanel } from './components/LibraryPanel';
 import { WorkspaceView } from './components/WorkspaceView';
+import { QueueView } from './components/QueueView';
 import { TerminalView } from './components/TerminalView';
 import { HistoryView } from './components/HistoryView';
 import { InsightsView } from './components/InsightsView';
@@ -157,9 +158,9 @@ export default function App() {
         return;
       }
 
-      if (mod && ['1', '2', '3', '4', '5'].includes(key)) {
+      if (mod && ['1', '2', '3', '4', '5', '6'].includes(key)) {
         event.preventDefault();
-        const views = ['scripts', 'terminal', 'runs', 'insights', 'settings'] as const;
+        const views = ['scripts', 'queue', 'terminal', 'runs', 'insights', 'settings'] as const;
         state.setView(views[Number(key) - 1]);
         return;
       }
@@ -191,6 +192,7 @@ export default function App() {
               <WorkspaceView />
             </>
           )}
+          {view === 'queue' && <QueueView />}
           {view === 'terminal' && <TerminalView />}
           {view === 'runs' && <HistoryView />}
           {view === 'insights' && <InsightsView />}
