@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   ChevronRight,
+  Copy,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -11,11 +13,12 @@ import {
   Plus,
   Search,
   Star,
+  Trash2,
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { DEFAULT_PANEL_SIZES, useAppStore } from '../lib/store';
-import { cn, errorMessage } from '../lib/utils';
+import { cn, copyText, errorMessage } from '../lib/utils';
 import type { ScriptMeta } from '../types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,17 +35,20 @@ function ScriptRow({
   script,
   selected,
   onSelect,
+  onContextMenu,
 }: {
   script: ScriptMeta;
   selected: boolean;
   onSelect: () => void;
+  onContextMenu: (event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <button
       type="button"
       onClick={onSelect}
+      onContextMenu={onContextMenu}
       data-script-path={script.path}
-      title={script.description ? `${script.path} — ${script.description}` : script.path}
+      title={script.description ? `${script.path} - ${script.description}` : script.path}
       className={cn(
         'group flex h-8 w-full items-center gap-2 rounded-md border px-2 text-left transition-colors duration-150',
         selected
@@ -85,11 +91,47 @@ export function LibraryPanel() {
   const libraryWidth = useAppStore((state) => state.libraryWidth);
   const setLibraryWidth = useAppStore((state) => state.setLibraryWidth);
   const runtime = useAppStore((state) => state.runtime);
+  const requestDelete = useAppStore((state) => state.requestDelete);
   const toast = useAppStore((state) => state.toast);
   const searchRef = useRef<HTMLInputElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
   const [openingFolder, setOpeningFolder] = useState(false);
   const [collapsedFolders, setCollapsedFolders] = useState<Record<string, boolean>>({});
+  const [contextMenu, setContextMenu] = useState<{
+    path: string;
+    x: number;
+    y: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    contextMenuRef.current?.focus({ preventScroll: true });
+    const close = () => setContextMenu(null);
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && contextMenuRef.current?.contains(target)) return;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [contextMenu]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -208,6 +250,24 @@ export function LibraryPanel() {
     } finally {
       setOpeningFolder(false);
     }
+  };
+
+  const openScriptContextMenu = (
+    script: ScriptMeta,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuWidth = 208;
+    const menuHeight = 112;
+    const x = Math.min(Math.max(8, event.clientX), window.innerWidth - menuWidth - 8);
+    const y = Math.min(Math.max(8, event.clientY), window.innerHeight - menuHeight - 8);
+    setContextMenu({ path: script.path, x, y });
+  };
+
+  const copyScriptPath = async (path: string) => {
+    const ok = await copyText(path);
+    toast(ok ? 'Path copied to clipboard' : 'Could not access the clipboard', ok ? 'success' : 'error');
   };
 
   const filterClass = (active: boolean) =>
@@ -406,6 +466,7 @@ export function LibraryPanel() {
                 script={script}
                 selected={script.path === selectedPath}
                 onSelect={() => void selectScript(script.path)}
+                onContextMenu={(event) => openScriptContextMenu(script, event)}
               />
             ))}
             {folderGroups.map(({ folder, scripts: folderScripts, total }) => {
@@ -455,6 +516,7 @@ export function LibraryPanel() {
                             script={script}
                             selected={script.path === selectedPath}
                             onSelect={() => void selectScript(script.path)}
+                            onContextMenu={(event) => openScriptContextMenu(script, event)}
                           />
                         ))}
                       </div>
@@ -503,6 +565,53 @@ export function LibraryPanel() {
         onDrag={(delta) => setLibraryWidth(useAppStore.getState().libraryWidth + delta)}
         onDoubleClick={() => setLibraryWidth(DEFAULT_PANEL_SIZES.libraryWidth)}
       />
+
+      {contextMenu &&
+        createPortal(
+          <div
+            ref={contextMenuRef}
+            role="menu"
+            aria-label="Script actions"
+            tabIndex={-1}
+            className="fixed z-[90] w-[200px] overflow-hidden rounded-lg border border-border bg-card p-1 text-foreground shadow-2xl outline-none"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onContextMenu={(event) => event.preventDefault()}
+          >
+            <div
+              className="truncate px-2.5 pb-1.5 pt-1 font-mono text-[10px] text-muted-foreground"
+              title={contextMenu.path}
+            >
+              {contextMenu.path}
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+              onClick={() => {
+                const path = contextMenu.path;
+                setContextMenu(null);
+                void copyScriptPath(path);
+              }}
+            >
+              <Copy size={12.5} className="shrink-0 text-muted-foreground" />
+              Copy path
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[12px] text-destructive transition-colors hover:bg-destructive/10 focus-visible:bg-destructive/10 focus-visible:outline-none"
+              onClick={() => {
+                const path = contextMenu.path;
+                setContextMenu(null);
+                requestDelete(path);
+              }}
+            >
+              <Trash2 size={12.5} className="shrink-0" />
+              Delete script
+            </button>
+          </div>,
+          document.body,
+        )}
     </aside>
   );
 }

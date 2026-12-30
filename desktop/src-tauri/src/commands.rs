@@ -1,7 +1,10 @@
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use portable_pty::PtySize;
 
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
@@ -670,6 +673,7 @@ pub async fn run_script(
         cwd,
         shell_label: prepared.shell_label,
         env: request.env,
+        interactive: request.interactive,
     };
     runner::execute_run(&state, spec, on_event).await
 }
@@ -717,8 +721,56 @@ pub async fn run_command(
         cwd,
         shell_label: prepared.shell_label,
         env: BTreeMap::new(),
+        interactive: false,
     };
     runner::execute_run(&state, spec, on_event).await
+}
+
+#[tauri::command]
+pub fn write_run_input(
+    state: State<'_, AppState>,
+    run_id: String,
+    data: String,
+) -> AppResult<()> {
+    let mut pty_runs = state
+        .pty_runs
+        .lock()
+        .map_err(|_| AppError::msg("Terminal registry is unavailable"))?;
+    let run = pty_runs
+        .get_mut(&run_id)
+        .ok_or_else(|| AppError::msg("This run is no longer accepting input"))?;
+    run.writer
+        .write_all(data.as_bytes())
+        .map_err(|e| AppError::msg(format!("Could not send input to process: {e}")))?;
+    run.writer
+        .flush()
+        .map_err(|e| AppError::msg(format!("Could not flush process input: {e}")))?;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn resize_run(
+    state: State<'_, AppState>,
+    run_id: String,
+    cols: u16,
+    rows: u16,
+) -> AppResult<()> {
+    let pty_runs = state
+        .pty_runs
+        .lock()
+        .map_err(|_| AppError::msg("Terminal registry is unavailable"))?;
+    let Some(run) = pty_runs.get(&run_id) else {
+        return Ok(());
+    };
+    run.master
+        .resize(PtySize {
+            rows: rows.max(4),
+            cols: cols.max(20),
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| AppError::msg(format!("Could not resize process terminal: {e}")))?;
+    Ok(())
 }
 
 #[tauri::command]

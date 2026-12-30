@@ -76,6 +76,8 @@ pub fn run() {
             commands::open_workspace_folder,
             commands::run_script,
             commands::run_command,
+            commands::write_run_input,
+            commands::resize_run,
             commands::cancel_run,
             commands::list_runs,
             commands::clear_runs,

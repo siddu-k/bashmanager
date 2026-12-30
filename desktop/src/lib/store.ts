@@ -621,7 +621,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
     try {
       const record = await api.runScript(
-        { runId, path, args, password },
+        { runId, path, args, password, interactive: true },
         (event) => {
           if (event.kind === 'output' && event.runId === runId) {
             buffer += event.text;

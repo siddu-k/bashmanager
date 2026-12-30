@@ -402,6 +402,10 @@
   padding: 16px 18px 12px;
 }
 
+.bm-terminal.bm-run-terminal .xterm {
+  padding: 10px 14px 8px;
+}
+
 .bm-terminal .xterm-viewport {
   background-color: transparent !important;
   scrollbar-width: thin;

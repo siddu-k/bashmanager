@@ -16,6 +16,12 @@ pub struct TerminalSession {
     pub shell: String,
 }
 
+/// Input and resize handles for an active PTY-backed run.
+pub struct ActivePtyRun {
+    pub master: Box<dyn MasterPty + Send>,
+    pub writer: Box<dyn Write + Send>,
+}
+
 pub struct AppState {
     pub db: Mutex<Database>,
     pub workspace: Mutex<PathBuf>,
@@ -23,6 +29,7 @@ pub struct AppState {
     workspace_setup_required: AtomicBool,
     pub data_dir: PathBuf,
     pub active_runs: Mutex<HashMap<String, oneshot::Sender<()>>>,
+    pub pty_runs: Mutex<HashMap<String, ActivePtyRun>>,
     pub terminals: Mutex<HashMap<String, TerminalSession>>,
 }
 
@@ -41,6 +48,7 @@ impl AppState {
             workspace_setup_required: AtomicBool::new(workspace_setup_required),
             data_dir,
             active_runs: Mutex::new(HashMap::new()),
+            pty_runs: Mutex::new(HashMap::new()),
             terminals: Mutex::new(HashMap::new()),
         }
     }

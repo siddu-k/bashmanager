@@ -128,6 +128,16 @@ export const api = {
     return invoke<RunRecord>('run_command', { request, onEvent: channel });
   },
 
+  writeRunInput(runId: string, data: string): Promise<void> {
+    if (!isTauriEnv()) return mockApi.writeRunInput(runId, data);
+    return invoke<void>('write_run_input', { runId, data });
+  },
+
+  resizeRun(runId: string, cols: number, rows: number): Promise<void> {
+    if (!isTauriEnv()) return mockApi.resizeRun(runId, cols, rows);
+    return invoke<void>('resize_run', { runId, cols, rows });
+  },
+
   cancelRun(runId: string): Promise<boolean> {
     if (!isTauriEnv()) return mockApi.cancelRun(runId);
     return invoke<boolean>('cancel_run', { runId });

@@ -396,7 +396,16 @@ const scripts = new Map<string, MockScript>();
 const folders = new Set<string>();
 const locks = new Map<string, string>();
 const sessionPasswords = new Map<string, string>();
-const activeTimers = new Map<string, { cancelled: boolean }>();
+const activeTimers = new Map<
+  string,
+  { cancelled: boolean; onCancelInput?: () => void }
+>();
+interface MockInputRun {
+  emit: (text: string) => void;
+  line: string;
+  onLine: ((line: string) => void) | null;
+}
+const activeInputRuns = new Map<string, MockInputRun>();
 const mockTerminals = new Map<
   string,
   { cwd: string; line: string; emit: (event: TerminalEvent) => void; sessionId: string }
@@ -741,35 +750,76 @@ async function runScript(request: RunRequest, onEvent: (event: RunEvent) => void
   const script = getScript(request.path);
   assertUnlocked(script.path, request.password, 'run it');
   if (request.password) sessionPasswords.set(script.path, request.password);
-  const timer = { cancelled: false };
+  const timer: { cancelled: boolean; onCancelInput?: () => void } = { cancelled: false };
   activeTimers.set(request.runId, timer);
   const started = new Date();
   const startedAt = started.toISOString();
   onEvent({ kind: 'started', runId: request.runId, pid: 4821, shell: 'bash' });
-  const fullOutput = outputFor(script.path, script.path, request.args, request.env);
   const failed = script.path === 'examples/http-check.sh' && request.args.length === 0;
-  const lines = fullOutput.split(/(?<=\n)/);
+  const usesRead = Boolean(request.interactive && /\b(read|select)\b/.test(script.content));
+  const inputRun: MockInputRun | null = usesRead
+    ? {
+        emit: (text) =>
+          onEvent({ kind: 'output', runId: request.runId, stream: 'stdout', text }),
+        line: '',
+        onLine: null,
+      }
+    : null;
+  if (inputRun) activeInputRuns.set(request.runId, inputRun);
   const startMs = Date.now();
   let ok = true;
+  let output = '';
   try {
-    for (const chunk of lines) {
-      if (timer.cancelled) break;
-      await new Promise((resolve) => window.setTimeout(resolve, 55 + Math.min(chunk.length, 60)));
-      const stream = failed && /^Usage/.test(chunk) ? 'stderr' : 'stdout';
-      onEvent({ kind: 'output', runId: request.runId, stream, text: chunk });
-    }
-    if (timer.cancelled) {
-      onEvent({ kind: 'output', runId: request.runId, stream: 'stdout', text: '^C\n' });
+    if (usesRead && inputRun) {
+      const promptMatch =
+        script.content.match(/-(?:p|prompt)\s+(?:"([^"]*)"|'([^']*)')/) ??
+        script.content.match(/PS3\s*=\s*(?:"([^"]*)"|'([^']*)')/);
+      const prompt = promptMatch ? (promptMatch[1] ?? promptMatch[2] ?? '') : 'Input: ';
+      output += prompt;
+      onEvent({ kind: 'output', runId: request.runId, stream: 'stdout', text: prompt });
+      const line = await new Promise<string | null>((resolve) => {
+        if (timer.cancelled) {
+          resolve(null);
+          return;
+        }
+        inputRun.onLine = (value) => resolve(value);
+        timer.onCancelInput = () => resolve(null);
+      });
+      timer.onCancelInput = undefined;
+      if (line === null) {
+        timer.cancelled = true;
+        output += '^C\r\n';
+        onEvent({ kind: 'output', runId: request.runId, stream: 'stdout', text: '^C\r\n' });
+      } else {
+        output += `${line}\r\n`;
+        const reply = `Received input: ${line}\r\n`;
+        output += reply;
+        onEvent({ kind: 'output', runId: request.runId, stream: 'stdout', text: reply });
+      }
+    } else {
+      const fullOutput = outputFor(script.path, script.path, request.args, request.env);
+      output = fullOutput;
+      const lines = fullOutput.split(/(?<=\n)/);
+      for (const chunk of lines) {
+        if (timer.cancelled) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 55 + Math.min(chunk.length, 60)));
+        const stream = failed && /^Usage/.test(chunk) ? 'stderr' : 'stdout';
+        onEvent({ kind: 'output', runId: request.runId, stream, text: chunk });
+      }
+      if (timer.cancelled) {
+        output += '^C\n';
+        onEvent({ kind: 'output', runId: request.runId, stream: 'stdout', text: '^C\n' });
+      }
     }
   } catch {
     ok = false;
   } finally {
+    activeInputRuns.delete(request.runId);
     activeTimers.delete(request.runId);
   }
   const durationMs = Math.max(1, Date.now() - startMs);
   const cancelled = timer.cancelled;
   const status = cancelled ? 'cancelled' : failed ? 'failed' : 'success';
-  const output = fullOutput + (cancelled ? '^C\n' : '');
   const record: RunRecord = {
     id: request.runId,
     kind: 'script',
@@ -795,6 +845,36 @@ async function runScript(request: RunRequest, onEvent: (event: RunEvent) => void
     status,
   });
   return record;
+}
+
+async function writeRunInput(runId: string, data: string): Promise<void> {
+  const run = activeInputRuns.get(runId);
+  if (!run) throw new Error('This run is no longer accepting input');
+  for (const ch of data) {
+    if (ch === '\r' || ch === '\n') {
+      run.emit('\r\n');
+      const line = run.line;
+      run.line = '';
+      const handler = run.onLine;
+      run.onLine = null;
+      handler?.(line);
+    } else if (ch === '\u007f' || ch === '\b') {
+      if (run.line.length > 0) {
+        run.line = run.line.slice(0, -1);
+        run.emit('\b \b');
+      }
+    } else if (ch === '\u0003') {
+      run.line = '';
+      run.emit('^C\r\n');
+    } else if (ch >= ' ') {
+      run.line += ch;
+      run.emit(ch);
+    }
+  }
+}
+
+async function resizeRun(_runId: string, _cols: number, _rows: number): Promise<void> {
+  // Interactive runs in preview mode have no real pseudo-terminal to resize.
 }
 
 async function runCommand(
@@ -856,6 +936,8 @@ async function cancelRun(runId: string): Promise<boolean> {
   const timer = activeTimers.get(runId);
   if (!timer) return false;
   timer.cancelled = true;
+  timer.onCancelInput?.();
+  timer.onCancelInput = undefined;
   return true;
 }
 
@@ -971,6 +1053,8 @@ export const mockApi = {
   openWorkspaceFolder: async () => undefined,
   runScript,
   runCommand,
+  writeRunInput,
+  resizeRun,
   cancelRun,
   listRuns: async (limit = 500) => runs.slice(0, limit),
   clearRuns: async () => {

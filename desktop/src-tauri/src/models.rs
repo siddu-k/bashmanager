@@ -51,6 +51,10 @@ pub struct RunRequest {
     pub password: Option<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
+    /// When true, the script runs in a pseudo-terminal so interactive prompts
+    /// can read input from the UI.
+    #[serde(default)]
+    pub interactive: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

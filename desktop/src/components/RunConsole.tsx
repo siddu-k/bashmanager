@@ -1,4 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
 import {
   AlertTriangle,
   Ban,
@@ -10,10 +12,12 @@ import {
   SquareTerminal,
   XCircle,
 } from 'lucide-react';
+import { api } from '../lib/api';
 import { DEFAULT_PANEL_SIZES, useAppStore } from '../lib/store';
 import {
   cn,
   copyText,
+  errorMessage,
   formatDuration,
   formatRelativeTime,
   stripAnsi,
@@ -21,8 +25,163 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
-import { AnsiText } from './AnsiText';
 import { ResizeHandle } from './ResizeHandle';
+
+const TERMINAL_THEME = {
+  background: '#0a0e0c',
+  foreground: '#dfe5da',
+  cursor: '#d6f25a',
+  cursorAccent: '#0a0e0c',
+  selectionBackground: 'rgba(214, 242, 90, 0.24)',
+  black: '#1d2823',
+  red: '#ff7356',
+  green: '#b8dc72',
+  yellow: '#ffb454',
+  blue: '#74c7ec',
+  magenta: '#c9a0ff',
+  cyan: '#5fe0c0',
+  white: '#eef1e6',
+  brightBlack: '#5f6e65',
+  brightRed: '#ff9480',
+  brightGreen: '#d6f25a',
+  brightYellow: '#ffd089',
+  brightBlue: '#9edcff',
+  brightMagenta: '#d9b8ff',
+  brightCyan: '#8ff5df',
+  brightWhite: '#ffffff',
+};
+
+function RunTerminal({
+  runKey,
+  activeRunId,
+  output,
+}: {
+  runKey: string;
+  activeRunId: string | null;
+  output: string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+  const writtenRef = useRef('');
+  const runKeyRef = useRef('');
+  const activeRunIdRef = useRef<string | null>(activeRunId);
+  activeRunIdRef.current = activeRunId;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let disposed = false;
+    const term = new Terminal({
+      fontFamily: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
+      fontSize: 12.5,
+      lineHeight: 1.35,
+      letterSpacing: 0,
+      cursorBlink: true,
+      cursorStyle: 'bar',
+      allowTransparency: false,
+      convertEol: true,
+      scrollback: 4000,
+      theme: TERMINAL_THEME,
+    });
+    const fit = new FitAddon();
+    term.loadAddon(fit);
+    term.open(container);
+    termRef.current = term;
+    fitRef.current = fit;
+
+    const safeFit = () => {
+      if (disposed) return;
+      try {
+        fit.fit();
+      } catch {
+        // The panel may be hidden or detached while resizing; the observer retries.
+      }
+    };
+    requestAnimationFrame(safeFit);
+
+    const sendResize = () => {
+      if (disposed) return;
+      safeFit();
+      const runId = activeRunIdRef.current;
+      if (runId && term.cols > 0 && term.rows > 0) {
+        void api.resizeRun(runId, term.cols, term.rows).catch(() => undefined);
+      }
+    };
+
+    const observer = new ResizeObserver(() => {
+      window.requestAnimationFrame(sendResize);
+    });
+    observer.observe(container);
+
+    const dataListener = term.onData((data) => {
+      const runId = activeRunIdRef.current;
+      if (!runId) return;
+      void api.writeRunInput(runId, data).catch((err) => {
+        // The process may exit while a keystroke is on the wire; ignore that race.
+        const message = errorMessage(err);
+        if (!/no longer accepting input/i.test(message)) {
+          term.write(`\r\n\x1b[31m${message}\x1b[0m\r\n`);
+        }
+      });
+    });
+
+    return () => {
+      disposed = true;
+      dataListener.dispose();
+      observer.disconnect();
+      term.dispose();
+      termRef.current = null;
+      fitRef.current = null;
+      writtenRef.current = '';
+      runKeyRef.current = '';
+    };
+  }, []);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    if (runKeyRef.current !== runKey) {
+      runKeyRef.current = runKey;
+      writtenRef.current = '';
+      term.reset();
+    }
+    const written = writtenRef.current;
+    if (output === written) return;
+    if (output.startsWith(written)) {
+      const next = output.slice(written.length);
+      writtenRef.current = output;
+      term.write(next);
+    } else {
+      writtenRef.current = output;
+      term.reset();
+      term.write(output);
+    }
+  }, [runKey, output]);
+
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term || !activeRunId) return;
+    try {
+      fitRef.current?.fit();
+    } catch {
+      // Ignore hidden-panel fit errors.
+    }
+    term.focus();
+    if (term.cols > 0 && term.rows > 0) {
+      void api.resizeRun(activeRunId, term.cols, term.rows).catch(() => undefined);
+    }
+  }, [activeRunId]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="bm-terminal bm-run-terminal h-full w-full"
+      onClick={() => termRef.current?.focus()}
+    />
+  );
+}
 
 export function RunConsole() {
   const open = useAppStore((state) => state.consoleOpen);
@@ -76,7 +235,7 @@ export function RunConsole() {
       label: 'Failed',
       tone: 'failed' as const,
       icon: XCircle,
-      detail: `exit ${runResult.exitCode ?? '—'} · ${formatDuration(runResult.durationMs)} · ${formatRelativeTime(runResult.startedAt)}`,
+      detail: `exit ${runResult.exitCode ?? '-'} · ${formatDuration(runResult.durationMs)} · ${formatRelativeTime(runResult.startedAt)}`,
     };
   }, [activeRun, runError, runResult]);
 
@@ -88,6 +247,7 @@ export function RunConsole() {
   };
 
   const hasOutput = Boolean(runOutput);
+  const runKey = activeRun?.runId ?? runResult?.id ?? 'idle';
 
   return (
     <section
@@ -147,6 +307,14 @@ export function RunConsole() {
             </span>
           )}
         </button>
+        {activeRun && (
+          <span
+            className="hidden shrink-0 font-mono text-[10px] text-warning/80 md:inline"
+            title="The script runs in a pseudo-terminal. Click the output and type to answer prompts."
+          >
+            interactive
+          </span>
+        )}
         <Button
           type="button"
           variant="ghost"
@@ -173,41 +341,42 @@ export function RunConsole() {
       </div>
 
       {open && (
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-border/70 bg-card/20 px-4 py-3">
+        <div className="relative min-h-0 flex-1 overflow-hidden border-t border-border/70 bg-[#0a0e0c]">
           {runError ? (
-            <div className="flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-[12px] leading-relaxed text-destructive">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <div className="min-w-0">
-                <div className="font-medium">Could not run script</div>
-                <div className="selectable mt-0.5 whitespace-pre-wrap break-words font-mono text-[11.5px] opacity-90">
-                  {runError}
+            <div className="h-full overflow-y-auto px-4 py-3">
+              <div className="flex items-start gap-2.5 rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2.5 text-[12px] leading-relaxed text-destructive">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-medium">Could not run script</div>
+                  <div className="selectable mt-0.5 whitespace-pre-wrap break-words font-mono text-[11.5px] opacity-90">
+                    {runError}
+                  </div>
                 </div>
               </div>
             </div>
-          ) : activeRun && !hasOutput ? (
-            <div className="flex h-full min-h-[80px] items-center gap-2.5 font-mono text-[12px] text-muted-foreground">
-              <Loader2 size={14} className="animate-spin" />
-              Starting process…
-            </div>
-          ) : hasOutput ? (
-            <div>
-              <AnsiText text={runOutput} />
-              {activeRun && (
-                <div className="mt-2 flex items-center gap-2 font-mono text-[10.5px] text-warning">
-                  <span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-warning" />
-                  process running — output streams live
+          ) : activeRun || hasOutput ? (
+            <>
+              <RunTerminal
+                runKey={runKey}
+                activeRunId={activeRun?.runId ?? null}
+                output={runOutput}
+              />
+              {activeRun && !hasOutput && (
+                <div className="pointer-events-none absolute inset-0 flex items-center gap-2.5 bg-[#0a0e0c] px-4 font-mono text-[12px] text-muted-foreground">
+                  <Loader2 size={14} className="animate-spin" />
+                  Starting process.
                 </div>
               )}
-            </div>
+            </>
           ) : runResult && runResult.status === 'success' ? (
-            <div className="flex h-full min-h-[80px] flex-col items-center justify-center gap-1 text-center">
+            <div className="flex h-full min-h-[80px] flex-col items-center justify-center gap-1 px-4 text-center">
               <p className="text-[12px] text-muted-foreground">Script finished with no output.</p>
               <p className="font-mono text-[10.5px] text-muted-foreground/80">
                 exit {runResult.exitCode ?? 0} · {formatDuration(runResult.durationMs)}
               </p>
             </div>
           ) : (
-            <div className="flex h-full min-h-[96px] flex-col items-center justify-center gap-2 text-center">
+            <div className="flex h-full min-h-[96px] flex-col items-center justify-center gap-2 px-4 text-center">
               <p className="text-[12px] text-muted-foreground">
                 Run{' '}
                 <span className="font-mono text-[11.5px] text-foreground/80">
@@ -219,7 +388,7 @@ export function RunConsole() {
                 <span>Add arguments above, then press</span>
                 <Kbd>Ctrl</Kbd>
                 <span className="text-muted-foreground/60">+</span>
-                <Kbd>↵</Kbd>
+                <Kbd>?</Kbd>
               </div>
             </div>
           )}

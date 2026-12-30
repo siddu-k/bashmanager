@@ -41,6 +41,8 @@ export interface RunRequest {
   args: string[];
   password?: string;
   env?: Record<string, string>;
+  /** Run inside a pseudo-terminal so the script can prompt for live input. */
+  interactive?: boolean;
 }
 
 export interface QueueStep {
