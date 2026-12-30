@@ -11,8 +11,8 @@ build/
 *.dmg
 
 # Tauri
-v2/src-tauri/target/
-v2/src-tauri/gen/schemas/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/schemas/
 
 # Environment
 .env
