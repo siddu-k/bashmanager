@@ -61,9 +61,16 @@ The action taken will depend on the severity of the violation.
 
 ## Reporting Issues
 
-If you experience or witness unacceptable behavior, please report it to the project maintainers.
+If you experience or witness unacceptable behavior, please report it privately to the project maintainer:
 
-All reports will be handled respectfully and confidentially.
+- GitHub: [@siddu-k](https://github.com/siddu-k)
+- Use GitHub's private reporting features (such as a private security advisory or direct contact) if you need to share sensitive details.
+
+Please include what happened, where it happened, and any relevant links or screenshots. All reports will be handled respectfully and confidentially. Maintainers will avoid conflicts of interest when reviewing reports and will explain the reasoning behind enforcement decisions where appropriate.
+
+## Attribution
+
+This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org/), version 2.1. It applies to all project spaces and to public interactions where someone is representing the project.
 
 ## Final Note
 

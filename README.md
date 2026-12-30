@@ -1,112 +1,150 @@
 # bashmanager
 
-A local-first desktop workspace for shell scripts and everyday commands — built with Tauri 2, React 19, TypeScript, and Rust.
+**A local-first desktop workspace for shell scripts and everyday commands.**
 
-bashmanager keeps your scripts as plain files in a folder you choose, gives them a fast editor and runner, and records every execution locally so you can see what is reliable and what keeps failing.
+bashmanager keeps your scripts as plain files in a folder you choose, gives them a fast editor and runner, and records every execution locally so you can see what is reliable and what keeps failing. No account, no cloud, no telemetry.
 
-![stack](https://img.shields.io/badge/Tauri-2-24C8DB) ![stack](https://img.shields.io/badge/React-19-149ECA) ![stack](https://img.shields.io/badge/Rust-2021-000000) ![stack](https://img.shields.io/badge/SQLite-bundled-003B57)
+[![CI](https://github.com/siddu-k/bashmanager/actions/workflows/ci.yml/badge.svg)](https://github.com/siddu-k/bashmanager/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
+![React 19](https://img.shields.io/badge/React-19-149ECA)
+![Rust](https://img.shields.io/badge/Rust-2021-000000)
+![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)
+
+![bashmanager workspace preview](docs/assets/screenshot.png)
+
+*Scripts workspace shown in browser preview mode with sample data.*
+
+## Table of contents
+
+- [Why bashmanager?](#why-bashmanager)
+- [Features](#features)
+- [Tech stack](#tech-stack)
+- [Getting started](#getting-started)
+- [Usage](#usage)
+- [Configuration and local data](#configuration-and-local-data)
+- [Project structure](#project-structure)
+- [Testing](#testing)
+- [Documentation](#documentation)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
+
+## Why bashmanager?
+
+Shell scripts tend to pile up in folders with names like `scripts/`, `deploy/`, and `scratch/`. Remembering what each one does, finding the right one, and checking whether it actually worked last time gets harder as the folder grows.
+
+bashmanager gives that folder a proper workspace:
+
+- **Your files stay yours.** Scripts are read and edited directly on disk — there is no hidden copy in a database.
+- **Everything runs locally.** The desktop app talks to its Rust backend over Tauri IPC, not a network server.
+- **History is automatic.** Every script and ad-hoc command run is stored in local SQLite with its output, exit code, duration, and status.
+- **Secrets stay out of the repo.** Individual scripts can be locked with an Argon2id password hash stored only on your machine.
+
+> [!NOTE]
+> bashmanager is in early development (`0.1.0`). The core workspace, runner, terminal, history, insights, and locks are usable, and contributions are welcome.
 
 ## Features
 
-- **Script library** — browse a workspace folder as collections, search scripts, favourite the ones you use most, and create, rename, move, or delete scripts from the app.
-- **Editor** — CodeMirror 6 with shell highlighting, adjustable font size, word-wrap toggle, dirty-state protection, and `Ctrl/Cmd+S` saving.
-- **Runner** — run the current script with arguments or run an ad-hoc command; output streams live, can be cancelled, and is captured in full.
-- **Terminal** — an embedded real PTY session (xterm.js + portable-pty) opened in the workspace folder.
-- **Run history** — every execution is stored in SQLite with exit code, duration, arguments, status, and captured output; filter by status, search, and copy output.
-- **Insights** — run totals, success rate, average runtime, a 30-day activity chart, most active scripts, and recent failures.
-- **Script locks** — protect individual scripts with an Argon2id password hash; locked scripts require the password to open, run, rename, or delete.
-- **Workspaces** — switch to any local folder; each workspace has its own script library and run history namespace.
-- **Browser preview** — the UI also runs in a regular browser against an in-memory mock backend for design review and frontend work.
+### Script library and editor
 
-## Stack
+- Browse a workspace folder as collections, search scripts, and favourite the ones you use most.
+- Create, rename, move, and delete scripts from the app.
+- CodeMirror 6 editor with shell syntax highlighting, adjustable font size, word-wrap toggle, dirty-state protection, and `Ctrl/Cmd+S` saving.
+- Detects script descriptions from leading comments and shows them in the library.
+
+### Runner
+
+- Run the current script with arguments or run an ad-hoc command.
+- Output streams live to the console and can be cancelled mid-run.
+- Inspect script details, protection status, reliability stats, and recent runs in the inspector.
+- Captures up to 200,000 characters of output per run.
+
+### Terminal
+
+- Embedded real PTY session powered by `portable-pty` and xterm.js.
+- Opened in the current workspace folder, with shell detection for your platform.
+
+### Run history and insights
+
+- Every execution is stored locally in SQLite with exit code, duration, arguments, status, and captured output.
+- Filter runs by status, search history, and copy output.
+- Insights view shows totals, success rate, average runtime, a 30-day activity chart, most active scripts, and recent failures.
+
+### Script locks
+
+- Protect individual scripts with a password.
+- Passwords are hashed with Argon2id and a random salt; plaintext passwords never leave the machine.
+- Locked scripts require the password to open, run, rename, or delete.
+
+### Workspaces
+
+- Point bashmanager at any local folder as your workspace.
+- Switch folders from Settings or the workspace control; terminal sessions restart in the new folder.
+- Set `BASHMANAGER_WORKSPACE` to override the default workspace for a launch.
+
+### Browser preview
+
+- The React UI also runs in a regular browser against an in-memory mock backend for design review and frontend work.
+
+## Tech stack
 
 | Layer | Technology |
 | --- | --- |
 | Desktop shell | Tauri 2 |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Zustand |
+| UI primitives | shadcn/ui-style components, Radix UI, Lucide icons |
 | Editor / terminal | CodeMirror 6, xterm.js |
 | Backend | Rust, SQLite via bundled `rusqlite`, `portable-pty`, `argon2` |
 | Tests | Vitest (frontend), `cargo test` (Rust) |
 
-## Repository layout
-
-```
-.
-├─ v2/
-│  ├─ src/                  React frontend (components, store, api wrapper, mock backend)
-│  ├─ src-tauri/            Rust backend, Tauri config, icons
-│  ├─ index.html
-│  ├─ package.json
-│  └─ vite.config.ts
-└─ .github/
-   └─ workflows/v2-ci.yml   Frontend + Rust CI
-```
-
-## Prerequisites
-
-- Node.js 20.19+ (developed on Node 26)
-- pnpm 10+ (developed on pnpm 12)
-- Rust 1.85+ stable with Cargo
-- Platform toolchain for Tauri 2:
-  - **Windows** — Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 10/11). Git Bash is auto-detected for running `.sh` scripts.
-  - **macOS** — Xcode Command Line Tools (`xcode-select --install`)
-  - **Linux** — `webkit2gtk-4.1`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler
-
 ## Getting started
 
+### Prerequisites
+
+- **Node.js** 20.19+ (developed on Node 26)
+- **pnpm** 10+ (developed on pnpm 12)
+- **Rust** 1.85+ stable with Cargo
+- **Tauri 2 platform toolchain**:
+  - **Windows** — Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 10/11). Git Bash is auto-detected for running `.sh` scripts.
+  - **macOS** — Xcode Command Line Tools (`xcode-select --install`)
+  - **Linux** — `webkit2gtk-4.1`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler. See the [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/) for distro-specific commands.
+
+### Install and run
+
 ```bash
-cd v2
+git clone https://github.com/siddu-k/bashmanager.git
+cd bashmanager/desktop
 pnpm install
 
 # Desktop app with hot reload
 pnpm tauri dev
-
-# Browser preview against the mock backend (http://localhost:1420)
-pnpm dev:web
 ```
 
-The desktop app seeds the default workspace (`Documents/bashmanager`) with a few example scripts the first time it is created empty. Set `BASHMANAGER_WORKSPACE=/path/to/folder` to override the default for a launch.
+The first launch creates a workspace at `Documents/bashmanager` and seeds it with a few example scripts if the folder is empty.
 
-## Scripts
-
-| Command | Purpose |
-| --- | --- |
-| `pnpm dev:web` | Vite dev server with the in-memory mock backend |
-| `pnpm tauri dev` | Run the full desktop app |
-| `pnpm check` | TypeScript type check |
-| `pnpm test` | Frontend unit tests (Vitest) |
-| `pnpm build` | Type check and production frontend bundle |
-| `pnpm tauri build` | Build native installers/packages |
-
-Rust checks and tests run from `v2/src-tauri`:
+To try the browser preview against the mock backend instead:
 
 ```bash
-cargo check
-cargo test
+cd desktop
+pnpm dev:web
+# open http://localhost:1420
 ```
 
-## How it works
+> [!IMPORTANT]
+> The browser preview does not read real files or execute real commands. Use the desktop app for real script execution, SQLite persistence, and native folder dialogs.
 
-### Workspaces and files
+## Usage
 
-A workspace is an ordinary folder. bashmanager scans it (up to 6 levels deep) for script files with the extensions `.sh`, `.bash`, `.zsh`, `.fish`, `.ps1`, `.bat`, and `.cmd`. Directories appear as collections in the library. All edits are saved directly to the files — there is no hidden database copy of script source.
+### Workspaces
 
-### Execution
+Open a folder as a workspace from **Settings → Workspace** or the workspace control in the sidebar. bashmanager scans up to 6 levels deep for scripts with these extensions:
 
-- Bash-family scripts run through the detected interpreter (shebang, `bash`, or platform shell) with the workspace as the working directory.
-- PowerShell and batch scripts run with PowerShell / `cmd.exe` on Windows.
-- Processes are spawned asynchronously with streamed output; cancelling sends a process-group termination.
-- The last 200,000 characters of output are kept per run to bound database growth.
+`.sh` · `.bash` · `.zsh` · `.fish` · `.ps1` · `.bat` · `.cmd`
 
-### Local data
+Directories become collections in the library. Top-level scripts appear under **Root**. Edits are saved directly to the files on disk.
 
-- **SQLite database:** `<app data dir>/bashmanager.sqlite3` with `settings`, `favorites`, `locks`, and `runs` tables. On Windows this is under `%APPDATA%`, on macOS under `~/Library/Application Support`, and on Linux under `~/.local/share`, inside the app identifier folder `app.bashmanager.desktop`.
-- **Preferences** (editor font size, wrap, inspector visibility, last view) are stored in `localStorage`.
-- **Locks** store only Argon2id hashes with random salts; passwords never leave the machine.
-
-bashmanager makes no network requests of its own. Everything stays on the local machine.
-
-## Keyboard shortcuts
+### Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
@@ -114,14 +152,122 @@ bashmanager makes no network requests of its own. Everything stays on the local 
 | `Ctrl/Cmd + S` | Save current script |
 | `Ctrl/Cmd + Enter` | Run current script |
 | `Ctrl/Cmd + B` | Toggle inspector |
-| `Ctrl/Cmd + 1–4` | Switch between Scripts, Terminal, Runs, Insights |
+| `Ctrl/Cmd + 1` | Go to Scripts |
+| `Ctrl/Cmd + 2` | Go to Terminal |
+| `Ctrl/Cmd + 3` | Go to Runs |
+| `Ctrl/Cmd + 4` | Go to Insights |
+| `Ctrl/Cmd + 5` | Go to Settings |
 | `/` | Focus script search |
 | `N` | New script |
 
-## Browser preview vs. desktop
+### Supported scripts
 
-When `window.__TAURI_INTERNALS__` is absent (plain browser), `src/lib/api.ts` routes calls to `src/lib/mock.ts`: an in-memory workspace with seeded scripts, simulated runs, a mock terminal, and fake analytics. This mode is for UI development and visual QA only — no real files are read or executed. Folder browsing, native process execution, and persistent SQLite storage require the desktop app.
+- Bash-family scripts run through the detected interpreter (shebang, `bash`, or the platform shell) with the workspace as the working directory.
+- PowerShell and batch scripts run with PowerShell / `cmd.exe` on Windows.
+- Processes are spawned asynchronously with streamed output; cancelling sends a process-group termination.
 
-## CI
+### Ad-hoc commands
 
-The `v2-ci.yml` workflow runs on changes under `v2/` and checks the frontend (type check, tests, production build) and the Rust backend (`cargo test`) on Linux. See `testing.md` for local test instructions.
+Use the command palette or the command dialog to run a shell command in the workspace folder without creating a script first. Ad-hoc runs are recorded in history just like script runs.
+
+## Configuration and local data
+
+### Environment variables
+
+| Variable | Description |
+| --- | --- |
+| `BASHMANAGER_WORKSPACE` | Absolute path to use as the workspace for this launch. Takes precedence over the saved workspace and default path. |
+
+### Local data
+
+bashmanager stores app data in the platform app-data directory under the Tauri identifier `app.bashmanager.desktop`:
+
+| Platform | Database location |
+| --- | --- |
+| Windows | `%APPDATA%\app.bashmanager.desktop\bashmanager.sqlite3` |
+| macOS | `~/Library/Application Support/app.bashmanager.desktop/bashmanager.sqlite3` |
+| Linux | `~/.local/share/app.bashmanager.desktop/bashmanager.sqlite3` |
+
+The SQLite database contains:
+
+- `settings` — saved workspace path and app preferences
+- `favorites` — favourited script paths
+- `locks` — Argon2id password hashes for locked scripts
+- `runs` — execution history (command, arguments, output, exit code, duration, status)
+
+Editor preferences (font size, word wrap, inspector visibility, and last view) are stored in the WebView's `localStorage`. bashmanager makes no network requests of its own.
+
+> [!WARNING]
+> Script locks protect actions inside bashmanager. They do not encrypt script files on disk. Anyone with filesystem access to your workspace can still read a locked script with another tool.
+
+## Project structure
+
+```text
+.
+├─ desktop/                     Tauri desktop app
+│  ├─ src/                      React + TypeScript frontend
+│  │  ├─ components/            Views, dialogs, and UI primitives
+│  │  └─ lib/                   API wrapper, mock backend, store, utilities
+│  ├─ src-tauri/                Rust backend and Tauri configuration
+│  │  ├─ src/                   Commands, runner, terminal, database, security
+│  │  └─ capabilities/          Tauri window permissions
+│  ├─ index.html
+│  ├─ package.json
+│  └─ vite.config.ts
+├─ docs/                        Architecture and testing documentation
+├─ .github/                     CI workflow, issue templates, PR template
+├─ CONTRIBUTING.md
+├─ SECURITY.md
+├─ CODE_OF_CONDUCT.md
+└─ LICENSE
+```
+
+For a deeper walkthrough, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Testing
+
+Run frontend checks from `desktop/`:
+
+```bash
+cd desktop
+pnpm check      # TypeScript type check
+pnpm test       # Vitest unit tests
+pnpm build      # type check + production frontend bundle
+```
+
+Run Rust checks from `desktop/src-tauri/`:
+
+```bash
+cd desktop/src-tauri
+cargo check
+cargo test
+```
+
+CI runs the same checks on Linux for changes under `desktop/`. See [docs/TESTING.md](docs/TESTING.md) for the full testing guide and manual smoke checklist.
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md) — process model, frontend/backend modules, IPC commands, data flow, and security boundaries
+- [Testing guide](docs/TESTING.md) — automated checks, manual QA, and CI details
+- [Contributing guide](CONTRIBUTING.md) — development setup, coding standards, and pull request process
+- [Security policy](SECURITY.md) — how to report vulnerabilities and what is in scope
+- [Code of Conduct](CODE_OF_CONDUCT.md) — community expectations
+
+## Contributing
+
+Contributions of all sizes are welcome — bug fixes, features, documentation, tests, and design polish. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before opening a pull request.
+
+Good first contributions include:
+
+- Adding or improving tests around a feature you use
+- Fixing issues labelled `good first issue` or `help wanted`
+- Improving setup and usage documentation
+- Reporting bugs with clear reproduction steps
+
+## Security
+
+Please do **not** report security vulnerabilities through public issues. Follow the [Security Policy](SECURITY.md) to report them privately.
+
+## License
+
+bashmanager is released under the [MIT License](LICENSE).

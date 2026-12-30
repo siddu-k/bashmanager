@@ -1,24 +1,46 @@
-Fixes issue # <issue number>
+## Summary
 
-## Fixes this issue
+<!-- What does this pull request change, and why? -->
 
-Describe the issue this PR fixes. 
+Fixes #
+
+## Type of change
+
+- [ ] Bug fix
+- [ ] New feature
+- [ ] Refactor / performance
+- [ ] Documentation
+- [ ] Tests / CI
+- [ ] Chore / dependency update
 
 ## Changes made
 
-Summarize the changes made in this pull request.
+<!-- List the main changes. Mention important design decisions or trade-offs. -->
 
-## Testing and validation
+-
 
-Describe how you tested and validated the changes.
+## How has this been tested?
 
-## Screenshots and logs
+<!-- Describe automated and manual testing. Include commands and relevant environments. -->
 
-Add any relevant screenshots or logs here.
+- [ ] `pnpm check` (in `desktop/`)
+- [ ] `pnpm test` (in `desktop/`)
+- [ ] `pnpm build` (in `desktop/`)
+- [ ] `cargo test` (in `desktop/src-tauri/`)
+- [ ] Manual desktop smoke test (see `docs/TESTING.md`)
+
+Manual test notes:
+
+## Screenshots or recordings
+
+<!-- Required for visual changes. Before/after images are appreciated. Remove secrets and private paths. -->
 
 ## Checklist
 
-- [ ] No breaking changes
-- [ ] Tests added or updated
-- [ ] Documentation added or updated
-- [ ] Branch is up to date with `main`
+- [ ] My change is focused and scoped to the linked issue
+- [ ] I followed the coding guidelines in `CONTRIBUTING.md`
+- [ ] I added or updated tests for behaviour changes
+- [ ] I updated documentation for user-facing or architecture changes
+- [ ] I kept the browser preview working (API and mock updated together, if applicable)
+- [ ] I have not included secrets, tokens, or private data
+- [ ] I agree to follow the project's Code of Conduct
