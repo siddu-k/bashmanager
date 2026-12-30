@@ -58,6 +58,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap,
             commands::refresh_scripts,
+            commands::list_folders,
+            commands::create_folder,
             commands::read_script,
             commands::save_script,
             commands::create_script,

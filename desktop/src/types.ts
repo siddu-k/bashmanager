@@ -114,6 +114,7 @@ export interface RuntimeInfo {
 export interface Bootstrap {
   runtime: RuntimeInfo;
   scripts: ScriptMeta[];
+  folders: string[];
   runs: RunRecord[];
   analytics: Analytics;
 }

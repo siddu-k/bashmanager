@@ -444,6 +444,10 @@ fn extract_description(path: &Path) -> Option<String> {
     Some(truncated)
 }
 
+fn is_ignored_dir(name: &str) -> bool {
+    name.starts_with('.') || matches!(name, "node_modules" | "target" | "__pycache__")
+}
+
 pub fn list_scripts(
     workspace: &Path,
     favorites: &HashSet<String>,
@@ -460,6 +464,80 @@ pub fn list_scripts(
             .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     scripts
+}
+
+/// List every folder under the workspace (including empty ones), relative to the
+/// workspace root and using forward slashes. Hidden/build folders are skipped.
+pub fn list_folders(workspace: &Path) -> Vec<String> {
+    let mut folders = Vec::new();
+    if workspace.is_dir() {
+        collect_folders(workspace, workspace, 0, &mut folders);
+    }
+    folders.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+    folders.dedup();
+    folders
+}
+
+fn collect_folders(workspace: &Path, dir: &Path, depth: usize, folders: &mut Vec<String>) {
+    if depth > MAX_SCAN_DEPTH || folders.len() >= MAX_SCRIPTS {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.flatten().collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        if folders.len() >= MAX_SCRIPTS {
+            break;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let file_name = entry.file_name().to_string_lossy().to_string();
+        if is_ignored_dir(&file_name) {
+            continue;
+        }
+        let path = entry.path();
+        if let Ok(rel) = path.strip_prefix(workspace) {
+            folders.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+        collect_folders(workspace, &path, depth + 1, folders);
+    }
+}
+
+/// Create a folder (including any parent folders) inside the workspace.
+/// Returns the normalized relative folder path.
+pub fn create_folder(workspace: &Path, rel: &str) -> AppResult<String> {
+    let clean = normalize_rel_path(rel)?;
+    for part in clean.split('/') {
+        if part.starts_with('.') {
+            return Err(AppError::InvalidPath(
+                "Folder names cannot start with a dot".into(),
+            ));
+        }
+        if is_ignored_dir(part) {
+            return Err(AppError::InvalidPath(format!(
+                "'{part}' is reserved for build or hidden folders"
+            )));
+        }
+    }
+    let (_, full) = resolve_rel(workspace, &clean)?;
+    if full.is_dir() {
+        return Err(AppError::AlreadyExists(format!(
+            "Folder already exists: {clean}"
+        )));
+    }
+    if full.exists() {
+        return Err(AppError::AlreadyExists(format!(
+            "A file already exists at {clean}"
+        )));
+    }
+    fs::create_dir_all(&full)?;
+    Ok(clean)
 }
 
 fn scan_dir(
@@ -488,9 +566,7 @@ fn scan_dir(
         };
         let file_name = entry.file_name().to_string_lossy().to_string();
         if file_type.is_dir() {
-            if file_name.starts_with('.')
-                || matches!(file_name.as_str(), "node_modules" | "target" | "__pycache__")
-            {
+            if is_ignored_dir(&file_name) {
                 continue;
             }
             scan_dir(workspace, &path, depth + 1, favorites, locked, scripts);
@@ -681,5 +757,29 @@ mod tests {
         assert!(ensure_script_extension(Path::new("ops/run.bat")).is_ok());
         assert!(ensure_script_extension(Path::new("notes.txt")).is_err());
         assert!(ensure_script_extension(Path::new("no-extension")).is_err());
+    }
+
+    #[test]
+    fn creates_and_lists_folders() {
+        let workspace =
+            std::env::temp_dir().join(format!("bm-folders-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&workspace);
+        fs::create_dir_all(&workspace).unwrap();
+
+        let created = create_folder(&workspace, "ops/deploy").unwrap();
+        assert_eq!(created, "ops/deploy");
+        let folders = list_folders(&workspace);
+        assert_eq!(
+            folders,
+            vec!["ops".to_string(), "ops/deploy".to_string()]
+        );
+
+        assert!(create_folder(&workspace, "ops/deploy").is_err());
+        assert!(create_folder(&workspace, "../escape").is_err());
+        assert!(create_folder(&workspace, ".hidden").is_err());
+        assert!(create_folder(&workspace, "target").is_err());
+        assert!(workspace.join("ops/deploy").is_dir());
+
+        let _ = fs::remove_dir_all(&workspace);
     }
 }

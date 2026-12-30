@@ -39,10 +39,34 @@ interface ActiveRun {
   startedAt: number;
 }
 
+export const DEFAULT_PANEL_SIZES = {
+  libraryWidth: 296,
+  inspectorWidth: 272,
+  consoleHeight: 236,
+} as const;
+
+const PANEL_LIMITS = {
+  libraryWidth: { min: 220, max: 460 },
+  inspectorWidth: { min: 220, max: 440 },
+  consoleHeight: { min: 150, max: 540 },
+} as const;
+
 interface Preferences {
   editorFontSize: number;
   wordWrap: boolean;
   inspectorOpen: boolean;
+  libraryWidth: number;
+  inspectorWidth: number;
+  consoleHeight: number;
+}
+
+function clampPanelSize(
+  value: unknown,
+  fallback: number,
+  limits: { min: number; max: number },
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.round(Math.min(limits.max, Math.max(limits.min, value)));
 }
 
 function loadPreferences(): Preferences {
@@ -50,6 +74,9 @@ function loadPreferences(): Preferences {
     editorFontSize: 13,
     wordWrap: false,
     inspectorOpen: true,
+    libraryWidth: DEFAULT_PANEL_SIZES.libraryWidth,
+    inspectorWidth: DEFAULT_PANEL_SIZES.inspectorWidth,
+    consoleHeight: DEFAULT_PANEL_SIZES.consoleHeight,
   };
   try {
     const raw = localStorage.getItem('bashmanager.prefs.v1');
@@ -63,6 +90,21 @@ function loadPreferences(): Preferences {
       wordWrap: typeof parsed.wordWrap === 'boolean' ? parsed.wordWrap : defaults.wordWrap,
       inspectorOpen:
         typeof parsed.inspectorOpen === 'boolean' ? parsed.inspectorOpen : defaults.inspectorOpen,
+      libraryWidth: clampPanelSize(
+        parsed.libraryWidth,
+        defaults.libraryWidth,
+        PANEL_LIMITS.libraryWidth,
+      ),
+      inspectorWidth: clampPanelSize(
+        parsed.inspectorWidth,
+        defaults.inspectorWidth,
+        PANEL_LIMITS.inspectorWidth,
+      ),
+      consoleHeight: clampPanelSize(
+        parsed.consoleHeight,
+        defaults.consoleHeight,
+        PANEL_LIMITS.consoleHeight,
+      ),
     };
   } catch {
     return defaults;
@@ -75,6 +117,17 @@ function persistPreferences(prefs: Preferences) {
   } catch {
     // Preferences are best-effort when browser storage is unavailable.
   }
+}
+
+function savePreferencesFromState(state: AppStore) {
+  persistPreferences({
+    editorFontSize: state.editorFontSize,
+    wordWrap: state.wordWrap,
+    inspectorOpen: state.inspectorOpen,
+    libraryWidth: state.libraryWidth,
+    inspectorWidth: state.inspectorWidth,
+    consoleHeight: state.consoleHeight,
+  });
 }
 
 function openedScriptState(
@@ -121,6 +174,7 @@ export interface AppStore {
   bootError: string | null;
   runtime: RuntimeInfo | null;
   scripts: ScriptMeta[];
+  folders: string[];
   runs: RunRecord[];
   analytics: Analytics | null;
   view: View;
@@ -144,6 +198,9 @@ export interface AppStore {
   editorFontSize: number;
   wordWrap: boolean;
   inspectorOpen: boolean;
+  libraryWidth: number;
+  inspectorWidth: number;
+  consoleHeight: number;
 
   toasts: Toast[];
   passwordPrompt: PasswordPrompt | null;
@@ -151,6 +208,8 @@ export interface AppStore {
   renameDialog: RenameDialogState | null;
   confirmDialog: ConfirmDialogState | null;
   newScriptOpen: boolean;
+  newScriptInitialPath: string;
+  newFolderOpen: boolean;
   commandDialogOpen: boolean;
 
   init: () => Promise<void>;
@@ -178,9 +237,12 @@ export interface AppStore {
   confirmDialogAction: () => Promise<void>;
   closeConfirm: () => void;
 
-  openNewScript: () => void;
+  openNewScript: (folder?: string) => void;
   closeNewScript: () => void;
   createScript: (path: string, content?: string) => Promise<void>;
+  openNewFolder: () => void;
+  closeNewFolder: () => void;
+  createFolder: (path: string) => Promise<void>;
   openCommandDialog: () => void;
   closeCommandDialog: () => void;
 
@@ -198,6 +260,9 @@ export interface AppStore {
   setFontSize: (size: number) => void;
   toggleWordWrap: () => void;
   toggleInspector: () => void;
+  setLibraryWidth: (width: number) => void;
+  setInspectorWidth: (width: number) => void;
+  setConsoleHeight: (height: number) => void;
 }
 
 const prefs = loadPreferences();
@@ -207,6 +272,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   bootError: null,
   runtime: null,
   scripts: [],
+  folders: [],
   runs: [],
   analytics: null,
   view: 'scripts',
@@ -230,6 +296,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
   editorFontSize: prefs.editorFontSize,
   wordWrap: prefs.wordWrap,
   inspectorOpen: prefs.inspectorOpen,
+  libraryWidth: prefs.libraryWidth,
+  inspectorWidth: prefs.inspectorWidth,
+  consoleHeight: prefs.consoleHeight,
 
   toasts: [],
   passwordPrompt: null,
@@ -237,6 +306,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   renameDialog: null,
   confirmDialog: null,
   newScriptOpen: false,
+  newScriptInitialPath: '',
+  newFolderOpen: false,
   commandDialogOpen: false,
 
   async init() {
@@ -247,6 +318,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       set({
         runtime: boot.runtime,
         scripts: boot.scripts,
+        folders: boot.folders ?? [],
         runs: boot.runs,
         analytics: boot.analytics,
         ready: true,
@@ -480,13 +552,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   async refreshScripts() {
     try {
-      const scripts = await api.refreshScripts();
+      const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
       set((state) => {
         const currentMeta = state.detail
           ? scripts.find((s) => s.path === state.detail?.meta.path)
           : undefined;
         return {
           scripts,
+          folders,
           detail:
             state.detail && currentMeta
               ? { ...state.detail, meta: currentMeta }
@@ -595,13 +668,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const state = get();
         const nextPasswords = { ...state.sessionPasswords };
         delete nextPasswords[path];
-        const scripts = await api.refreshScripts();
+        const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
         if (state.selectedPath === path) {
-          set({ ...clearedScriptState, scripts, sessionPasswords: nextPasswords });
+          set({ ...clearedScriptState, scripts, folders, sessionPasswords: nextPasswords });
           const next = scripts.find((s) => s.isFavorite && !s.isLocked) ?? scripts.find((s) => !s.isLocked);
           if (next) await get().loadScript(next.path);
         } else {
-          set({ scripts, sessionPasswords: nextPasswords });
+          set({ scripts, folders, sessionPasswords: nextPasswords });
         }
         get().toast('Script deleted', 'success');
       } catch (error) {
@@ -614,8 +687,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
     }
   },
 
-  openNewScript() {
-    set({ newScriptOpen: true });
+  openNewScript(folder) {
+    const state = get();
+    const target =
+      folder !== undefined
+        ? folder
+        : state.categoryFilter.startsWith('cat:')
+          ? state.categoryFilter.slice(4)
+          : '';
+    set({
+      newScriptOpen: true,
+      newScriptInitialPath: target ? `${target.replace(/\/+$/, '')}/` : '',
+    });
   },
 
   closeNewScript() {
@@ -625,8 +708,8 @@ export const useAppStore = create<AppStore>((set, get) => ({
   async createScript(path, content) {
     try {
       const detail = await api.createScript(path, content);
-      const scripts = await api.refreshScripts();
-      set({ scripts, newScriptOpen: false });
+      const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
+      set({ scripts, folders, newScriptOpen: false });
       const state = get();
       const dirty = Boolean(state.detail) && state.draft !== state.savedContent;
       if (dirty) {
@@ -645,6 +728,30 @@ export const useAppStore = create<AppStore>((set, get) => ({
       }
       await get().loadScript(detail.meta.path);
       get().toast(`Created ${detail.meta.path}`, 'success');
+    } catch (error) {
+      throw new Error(errorMessage(error));
+    }
+  },
+
+  openNewFolder() {
+    set({ newFolderOpen: true });
+  },
+
+  closeNewFolder() {
+    set({ newFolderOpen: false });
+  },
+
+  async createFolder(path) {
+    try {
+      const folder = await api.createFolder(path);
+      const folders = await api.listFolders();
+      set({
+        folders,
+        newFolderOpen: false,
+        search: '',
+        categoryFilter: `cat:${folder}`,
+      });
+      get().toast(`Created folder ${folder}`, 'success');
     } catch (error) {
       throw new Error(errorMessage(error));
     }
@@ -692,7 +799,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     set({ renameDialog: { ...dialog, busy: true, error: undefined } });
     try {
       const updated = await api.renameScript(oldPath, target, cached);
-      const scripts = await api.refreshScripts();
+      const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
       set((current) => {
         const nextPasswords = { ...current.sessionPasswords };
         if (nextPasswords[oldPath]) {
@@ -703,6 +810,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         return {
           renameDialog: null,
           scripts,
+          folders,
           sessionPasswords: nextPasswords,
           selectedPath: isSelected ? updated.path : current.selectedPath,
           detail:
@@ -785,20 +893,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
         const state = get();
         const nextPasswords = { ...state.sessionPasswords };
         delete nextPasswords[prompt.path];
-        const scripts = await api.refreshScripts();
+        const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
         if (state.selectedPath === prompt.path) {
-          set({ ...clearedScriptState, scripts, sessionPasswords: nextPasswords, passwordPrompt: null });
+          set({ ...clearedScriptState, scripts, folders, sessionPasswords: nextPasswords, passwordPrompt: null });
           const next = scripts.find((s) => s.isFavorite && !s.isLocked) ?? scripts.find((s) => !s.isLocked);
           if (next) await get().loadScript(next.path);
         } else {
-          set({ scripts, sessionPasswords: nextPasswords, passwordPrompt: null });
+          set({ scripts, folders, sessionPasswords: nextPasswords, passwordPrompt: null });
         }
         get().toast('Script deleted', 'success');
         return;
       }
       if (prompt.mode === 'rename' && prompt.newPath) {
         const updated = await api.renameScript(prompt.path, prompt.newPath, password);
-        const scripts = await api.refreshScripts();
+        const [scripts, folders] = await Promise.all([api.refreshScripts(), api.listFolders()]);
         set((current) => {
           const nextPasswords = { ...current.sessionPasswords };
           nextPasswords[updated.path] = password;
@@ -807,6 +915,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
           return {
             passwordPrompt: null,
             scripts,
+            folders,
             sessionPasswords: nextPasswords,
             selectedPath: isSelected ? updated.path : current.selectedPath,
             detail:
@@ -852,6 +961,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       set({
         runtime: boot.runtime,
         scripts: boot.scripts,
+        folders: boot.folders ?? [],
         runs: boot.runs,
         analytics: boot.analytics,
         ...clearedScriptState,
@@ -875,30 +985,31 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setFontSize(size) {
     const clamped = Math.min(22, Math.max(11, size));
     set({ editorFontSize: clamped });
-    persistPreferences({
-      editorFontSize: clamped,
-      wordWrap: get().wordWrap,
-      inspectorOpen: get().inspectorOpen,
-    });
+    savePreferencesFromState(get());
   },
 
   toggleWordWrap() {
-    const next = !get().wordWrap;
-    set({ wordWrap: next });
-    persistPreferences({
-      editorFontSize: get().editorFontSize,
-      wordWrap: next,
-      inspectorOpen: get().inspectorOpen,
-    });
+    set({ wordWrap: !get().wordWrap });
+    savePreferencesFromState(get());
   },
 
   toggleInspector() {
-    const next = !get().inspectorOpen;
-    set({ inspectorOpen: next });
-    persistPreferences({
-      editorFontSize: get().editorFontSize,
-      wordWrap: get().wordWrap,
-      inspectorOpen: next,
-    });
+    set({ inspectorOpen: !get().inspectorOpen });
+    savePreferencesFromState(get());
+  },
+
+  setLibraryWidth(width) {
+    set({ libraryWidth: clampPanelSize(width, get().libraryWidth, PANEL_LIMITS.libraryWidth) });
+    savePreferencesFromState(get());
+  },
+
+  setInspectorWidth(width) {
+    set({ inspectorWidth: clampPanelSize(width, get().inspectorWidth, PANEL_LIMITS.inspectorWidth) });
+    savePreferencesFromState(get());
+  },
+
+  setConsoleHeight(height) {
+    set({ consoleHeight: clampPanelSize(height, get().consoleHeight, PANEL_LIMITS.consoleHeight) });
+    savePreferencesFromState(get());
   },
 }));

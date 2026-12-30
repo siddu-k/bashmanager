@@ -137,6 +137,7 @@ pub struct RuntimeInfo {
 pub struct Bootstrap {
     pub runtime: RuntimeInfo,
     pub scripts: Vec<ScriptMeta>,
+    pub folders: Vec<String>,
     pub runs: Vec<RunRecord>,
     pub analytics: Analytics,
 }

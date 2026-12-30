@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileCode2, Loader2, Plus } from 'lucide-react';
+import { ChevronDown, FileCode2, Folder, Loader2, Plus } from 'lucide-react';
 import { useAppStore } from '../lib/store';
 import { cn, errorMessage } from '../lib/utils';
+import { Button } from '@/components/ui/button';
 import { Modal } from './Modal';
 
 type TemplateId = 'blank' | 'hello' | 'args' | 'menu';
@@ -38,12 +39,23 @@ const TEMPLATES: Array<{ id: TemplateId; label: string; description: string; con
 
 const EXTENSION_HINTS = ['sh', 'bash', 'zsh', 'fish', 'ps1', 'bat', 'cmd'];
 
+const INPUT_CLASS =
+  'h-9 w-full min-w-0 rounded-lg border border-input bg-transparent font-mono text-xs transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 selectable';
+
+function folderLabel(folder: string): string {
+  const depth = folder.split('/').length - 1;
+  return `${'\u00a0\u00a0'.repeat(depth)}${depth > 0 ? '↳ ' : ''}${folder}`;
+}
+
 export function NewScriptDialog() {
   const open = useAppStore((state) => state.newScriptOpen);
+  const initialPath = useAppStore((state) => state.newScriptInitialPath);
+  const folders = useAppStore((state) => state.folders);
   const closeNewScript = useAppStore((state) => state.closeNewScript);
   const createScript = useAppStore((state) => state.createScript);
 
-  const [path, setPath] = useState('');
+  const [folder, setFolder] = useState('');
+  const [name, setName] = useState('');
   const [template, setTemplate] = useState<TemplateId>('blank');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,22 +63,34 @@ export function NewScriptDialog() {
 
   useEffect(() => {
     if (!open) return;
-    setPath('');
+    setFolder(initialPath.replace(/\/+$/, ''));
+    setName('');
     setTemplate('blank');
     setError(null);
     setBusy(false);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [open, initialPath]);
 
-  const normalized = path.trim().replace(/\\/g, '/').replace(/^\/+/, '');
-  const hasExtension = /\.[a-z0-9]{1,8}$/i.test(normalized.split('/').pop() ?? '');
-  const previewPath = normalized && !hasExtension ? `${normalized}.sh` : normalized;
+  const cleanFolder = folder.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+  const cleanName = name.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+  const lastSegment = cleanName.split('/').pop() ?? '';
+  const hasExtension = /\.[a-z0-9]{1,8}$/i.test(lastSegment);
+  const basePath = cleanName ? `${cleanFolder ? `${cleanFolder}/` : ''}${cleanName}` : '';
+  const normalized = basePath && !hasExtension ? `${basePath}.sh` : basePath;
+
+  const folderOptions = (() => {
+    const set = new Set(folders);
+    if (cleanFolder && !set.has(cleanFolder)) {
+      set.add(cleanFolder);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b));
+  })();
 
   const submit = async () => {
     if (busy) return;
-    if (!normalized) {
-      setError('Enter a file name, for example deploy/release.sh');
+    if (!cleanName) {
+      setError('Enter a file name, for example release.sh');
       return;
     }
     setBusy(true);
@@ -86,82 +110,107 @@ export function NewScriptDialog() {
       onClose={closeNewScript}
       eyebrow="New script"
       title="Create a script"
-      widthClass="max-w-[520px]"
+      widthClass="sm:max-w-[520px]"
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={closeNewScript}>
+          <Button type="button" variant="ghost" onClick={closeNewScript} disabled={busy}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy || !normalized}
-            onClick={() => void submit()}
-          >
-            {busy ? <Loader2 size={14} className="animate-spin-slow" /> : <Plus size={15} />}
+          </Button>
+          <Button type="button" disabled={busy || !cleanName} onClick={() => void submit()}>
+            {busy ? <Loader2 className="animate-spin" /> : <Plus />}
             {busy ? 'Creating…' : 'Create script'}
-          </button>
+          </Button>
         </>
       }
     >
       <div>
-        <label className="field-label" htmlFor="new-script-path">
-          File path
+        <label className="field-label" htmlFor="new-script-folder">
+          Folder
         </label>
         <div className="relative">
-          <FileCode2
+          <Folder
             size={14}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+            className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-muted-foreground"
           />
-          <input
-            ref={inputRef}
-            id="new-script-path"
-            value={path}
+          <select
+            id="new-script-folder"
+            value={cleanFolder}
             onChange={(event) => {
-              setPath(event.target.value);
+              setFolder(event.target.value);
               if (error) setError(null);
+              inputRef.current?.focus();
             }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void submit();
-              }
-            }}
-            className="input selectable pl-9 font-mono text-[12px]"
-            placeholder="deploy/release.sh"
-            spellCheck={false}
-            autoComplete="off"
+            className={cn(INPUT_CLASS, 'appearance-none pl-9 pr-8 text-[12px]')}
+          >
+            <option value="">Root (workspace)</option>
+            {folderOptions.map((item) => (
+              <option key={item} value={item}>
+                {folderLabel(item)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            size={14}
+            className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
           />
         </div>
-        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-faint">
-          <span>
-            Folders become collections. Without an extension, <span className="font-mono text-muted">.sh</span>{' '}
-            is added.
-          </span>
-          {normalized && (
-            <span className="hidden shrink-0 font-mono text-[10px] text-[#93a198] sm:inline">
-              → {previewPath}
-            </span>
-          )}
-        </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {EXTENSION_HINTS.map((ext) => (
-            <button
-              key={ext}
-              type="button"
-              onClick={() => {
-                const base = (normalized.split('/').pop() ?? '').replace(/\.[a-z0-9]+$/i, '');
-                const dir = normalized.includes('/')
-                  ? `${normalized.slice(0, normalized.lastIndexOf('/') + 1)}`
-                  : '';
-                setPath(`${dir}${base || 'script'}.${ext}`);
-                inputRef.current?.focus();
+
+        <div className="mt-4">
+          <label className="field-label" htmlFor="new-script-path">
+            File name
+          </label>
+          <div className="relative">
+            <FileCode2
+              size={14}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              ref={inputRef}
+              id="new-script-path"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (error) setError(null);
               }}
-              className="rounded-md border border-line bg-panel-2 px-1.5 py-0.5 font-mono text-[9.5px] text-faint transition-colors hover:border-line-strong hover:text-ivory"
-            >
-              .{ext}
-            </button>
-          ))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void submit();
+                }
+              }}
+              className={cn(INPUT_CLASS, 'pl-9 pr-3 text-[12px]')}
+              placeholder="release.sh"
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>
+              Without an extension, <span className="font-mono text-foreground">.sh</span> is
+              added.
+            </span>
+            {normalized && (
+              <span className="hidden shrink-0 font-mono text-[10px] text-muted-foreground sm:inline">
+                → {normalized}
+              </span>
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {EXTENSION_HINTS.map((ext) => (
+              <button
+                key={ext}
+                type="button"
+                onClick={() => {
+                  const base = cleanName.replace(/\.[a-z0-9]+$/i, '');
+                  setName(`${base || 'script'}.${ext}`);
+                  inputRef.current?.focus();
+                }}
+                className="rounded-md border border-border bg-secondary/40 px-1.5 py-0.5 font-mono text-[9.5px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                .{ext}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="mt-5">
@@ -177,19 +226,21 @@ export function NewScriptDialog() {
                   className={cn(
                     'rounded-xl border px-3 py-2.5 text-left transition-all',
                     active
-                      ? 'border-lime/45 bg-lime/[0.07] shadow-[inset_0_1px_0_rgba(238,241,230,0.04)]'
-                      : 'border-line bg-panel-2/50 hover:border-line-strong hover:bg-panel-2',
+                      ? 'border-foreground/35 bg-secondary/70 shadow-sm'
+                      : 'border-border bg-card hover:bg-secondary/40',
                   )}
                 >
                   <div
                     className={cn(
                       'text-[12px] font-medium',
-                      active ? 'text-[#e9f5c8]' : 'text-[#d5ddd7]',
+                      active ? 'text-foreground' : 'text-foreground/85',
                     )}
                   >
                     {item.label}
                   </div>
-                  <div className="mt-0.5 text-[10.5px] text-faint">{item.description}</div>
+                  <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+                    {item.description}
+                  </div>
                 </button>
               );
             })}
@@ -197,7 +248,7 @@ export function NewScriptDialog() {
         </div>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-coral/25 bg-coral/[0.07] px-3 py-2 text-[11.5px] leading-relaxed text-[#ffc0b3]">
+          <div className="mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11.5px] leading-relaxed text-destructive">
             {error}
           </div>
         )}

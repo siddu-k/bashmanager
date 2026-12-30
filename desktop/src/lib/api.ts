@@ -37,6 +37,16 @@ export const api = {
     return invoke<ScriptMeta[]>('refresh_scripts');
   },
 
+  listFolders(): Promise<string[]> {
+    if (!isTauriEnv()) return mockApi.listFolders();
+    return invoke<string[]>('list_folders');
+  },
+
+  createFolder(path: string): Promise<string> {
+    if (!isTauriEnv()) return mockApi.createFolder(path);
+    return invoke<string>('create_folder', { path });
+  },
+
   readScript(path: string, password?: string): Promise<ScriptDetail> {
     if (!isTauriEnv()) return mockApi.readScript(path, password);
     return invoke<ScriptDetail>('read_script', { path, password: password ?? null });

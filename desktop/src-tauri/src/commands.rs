@@ -81,6 +81,11 @@ pub fn build_bootstrap(state: &AppState) -> AppResult<Bootstrap> {
     } else {
         Vec::new()
     };
+    let folders = if workspace.is_dir() {
+        workspace::list_folders(&workspace)
+    } else {
+        Vec::new()
+    };
     drop(db);
     let db = state
         .db
@@ -92,6 +97,7 @@ pub fn build_bootstrap(state: &AppState) -> AppResult<Bootstrap> {
     Ok(Bootstrap {
         runtime: build_runtime(state),
         scripts,
+        folders,
         runs,
         analytics,
     })
@@ -146,6 +152,21 @@ pub fn bootstrap(state: State<'_, AppState>) -> AppResult<Bootstrap> {
 #[tauri::command]
 pub fn refresh_scripts(state: State<'_, AppState>) -> AppResult<Vec<ScriptMeta>> {
     load_scripts(&state)
+}
+
+#[tauri::command]
+pub fn list_folders(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+    let workspace = state.workspace_path();
+    if !workspace.is_dir() {
+        return Ok(Vec::new());
+    }
+    Ok(workspace::list_folders(&workspace))
+}
+
+#[tauri::command]
+pub fn create_folder(state: State<'_, AppState>, path: String) -> AppResult<String> {
+    let workspace = state.workspace_path();
+    workspace::create_folder(&workspace, &path)
 }
 
 #[tauri::command]
@@ -244,22 +265,6 @@ pub fn create_script(
     Ok(ScriptDetail { meta, content: text })
 }
 
-fn cleanup_empty_parents(workspace: &Path, start: &Path) {
-    let mut current = start.to_path_buf();
-    while current != workspace && current.starts_with(workspace) {
-        match fs::remove_dir(&current) {
-            Ok(()) => {
-                if let Some(parent) = current.parent() {
-                    current = parent.to_path_buf();
-                } else {
-                    break;
-                }
-            }
-            Err(_) => break,
-        }
-    }
-}
-
 #[tauri::command]
 pub async fn delete_script(
     state: State<'_, AppState>,
@@ -273,9 +278,6 @@ pub async fn delete_script(
     }
     authorize_if_locked(&state, &clean, password.as_deref(), "delete it").await?;
     fs::remove_file(&full)?;
-    if let Some(parent) = full.parent() {
-        cleanup_empty_parents(&workspace, parent);
-    }
     let db = state
         .db
         .lock()
@@ -308,9 +310,6 @@ pub async fn rename_script(
         fs::create_dir_all(parent)?;
     }
     fs::rename(&full_old, &full_new)?;
-    if let Some(parent) = full_old.parent() {
-        cleanup_empty_parents(&workspace, parent);
-    }
     {
         let db = state
             .db

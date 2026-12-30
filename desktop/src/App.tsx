@@ -14,6 +14,7 @@ import { HistoryView } from './components/HistoryView';
 import { InsightsView } from './components/InsightsView';
 import { SettingsView } from './components/SettingsView';
 import { NewScriptDialog } from './components/NewScriptDialog';
+import { NewFolderDialog } from './components/NewFolderDialog';
 import { CommandDialog } from './components/CommandDialog';
 import { PasswordPrompt } from './components/PasswordPrompt';
 import { LockDialog } from './components/LockDialog';
@@ -123,6 +124,7 @@ export default function App() {
           state.renameDialog ||
           state.confirmDialog ||
           state.newScriptOpen ||
+          state.newFolderOpen ||
           state.commandDialogOpen ||
           document.querySelector('[role="dialog"]'),
       );
@@ -194,6 +196,7 @@ export default function App() {
         </main>
 
         <NewScriptDialog />
+        <NewFolderDialog />
         <CommandDialog />
         <PasswordPrompt />
         <LockDialog />

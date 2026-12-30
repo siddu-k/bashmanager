@@ -329,6 +329,7 @@ function outputFor(path: string, title: string, args: string[]): string {
 const mockRuntime = detectRuntime();
 let mockWorkspace = mockRuntime.workspacePath;
 const scripts = new Map<string, MockScript>();
+const folders = new Set<string>();
 const locks = new Map<string, string>();
 const sessionPasswords = new Map<string, string>();
 const activeTimers = new Map<string, { cancelled: boolean }>();
@@ -357,8 +358,20 @@ function buildScript(seed: { path: string; favorite?: boolean; content: string }
   };
 }
 
+function addParentFolders(path: string) {
+  const parts = path.split('/');
+  for (let i = 1; i < parts.length; i += 1) {
+    folders.add(parts.slice(0, i).join('/'));
+  }
+}
+
 for (const seed of scriptSeeds) {
   scripts.set(seed.path, buildScript(seed));
+  addParentFolders(seed.path);
+}
+
+function sortedFolders(): string[] {
+  return [...folders].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
 }
 
 function generateSeedRuns(): RunRecord[] {
@@ -512,9 +525,31 @@ function bootstrap(): Bootstrap {
   return {
     runtime: { ...mockRuntime },
     scripts: [...scripts.values()].map(metaFrom),
+    folders: sortedFolders(),
     runs: runs.slice(0, 400),
     analytics: computeAnalytics(),
   };
+}
+
+async function listFolders(): Promise<string[]> {
+  return sortedFolders();
+}
+
+async function createFolder(path: string): Promise<string> {
+  const clean = normalizePath(path);
+  for (const part of clean.split('/')) {
+    if (part.startsWith('.')) {
+      throw new Error('Invalid path: Folder names cannot start with a dot');
+    }
+  }
+  if (folders.has(clean)) {
+    throw new Error(`Already exists: Folder already exists: ${clean}`);
+  }
+  if ([...scripts.keys()].some((scriptPath) => scriptPath === clean)) {
+    throw new Error(`Already exists: A file already exists at ${clean}`);
+  }
+  addParentFolders(`${clean}/placeholder`);
+  return clean;
 }
 
 function assertUnlocked(path: string, password: string | undefined, action: string) {
@@ -564,6 +599,7 @@ async function createScript(path: string, content?: string): Promise<ScriptDetai
   const script = buildScript({ path: clean, content: content ?? defaultContent });
   script.modifiedAt = nowIso();
   scripts.set(clean, script);
+  addParentFolders(clean);
   return { meta: metaFrom(script), content: script.content };
 }
 
@@ -594,6 +630,7 @@ async function renameScript(oldPath: string, newPath: string, password?: string)
   script.extension = extOf(cleanNew);
   script.modifiedAt = nowIso();
   scripts.set(cleanNew, script);
+  addParentFolders(cleanNew);
   if (secret) locks.set(cleanNew, secret);
   if (session) sessionPasswords.set(cleanNew, session);
   for (const run of runs) {
@@ -847,6 +884,8 @@ async function terminalClose(sessionId: string): Promise<void> {
 export const mockApi = {
   bootstrap,
   refreshScripts: async () => [...scripts.values()].map(metaFrom),
+  listFolders,
+  createFolder,
   readScript,
   saveScript,
   createScript,

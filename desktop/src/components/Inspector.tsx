@@ -13,7 +13,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { useAppStore } from '../lib/store';
+import { DEFAULT_PANEL_SIZES, useAppStore } from '../lib/store';
 import {
   cn,
   formatBytes,
@@ -24,6 +24,7 @@ import {
 } from '../lib/utils';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { ResizeHandle } from './ResizeHandle';
 
 function DetailRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
   return (
@@ -52,6 +53,8 @@ export function Inspector() {
   const requestDelete = useAppStore((state) => state.requestDelete);
   const selectScript = useAppStore((state) => state.selectScript);
   const setView = useAppStore((state) => state.setView);
+  const inspectorWidth = useAppStore((state) => state.inspectorWidth);
+  const setInspectorWidth = useAppStore((state) => state.setInspectorWidth);
 
   const scriptRuns = detail
     ? runs.filter((run) => run.kind === 'script' && run.target === detail.meta.path)
@@ -64,7 +67,17 @@ export function Inspector() {
     total === 0 ? null : Math.round(scriptRuns.reduce((sum, run) => sum + run.durationMs, 0) / total);
 
   return (
-    <aside className="hidden w-[272px] shrink-0 flex-col border-l border-border bg-sidebar/40 min-[1380px]:flex">
+    <aside
+      className="relative hidden shrink-0 flex-col border-l border-border bg-sidebar/40 min-[1380px]:flex"
+      style={{ width: inspectorWidth }}
+    >
+      <ResizeHandle
+        orientation="vertical"
+        label="Resize inspector panel"
+        className="left-[-3px]"
+        onDrag={(delta) => setInspectorWidth(useAppStore.getState().inspectorWidth - delta)}
+        onDoubleClick={() => setInspectorWidth(DEFAULT_PANEL_SIZES.inspectorWidth)}
+      />
       <div className="flex h-[46px] shrink-0 items-center justify-between border-b border-border px-4">
         <span className="mono-label">Inspector</span>
         <Tooltip>

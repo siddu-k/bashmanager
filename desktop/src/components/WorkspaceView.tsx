@@ -79,7 +79,7 @@ function EmptyWorkspace() {
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2.5">
-          <Button size="lg" className="h-10 px-4" onClick={openNewScript}>
+          <Button size="lg" className="h-10 px-4" onClick={() => openNewScript()}>
             <Plus />
             Create first script
           </Button>
@@ -132,7 +132,7 @@ function NoSelection() {
       <p className="mt-2 max-w-[320px] text-[12.5px] leading-relaxed text-muted-foreground">
         Choose a script from the library to edit, inspect, and run it.
       </p>
-      <Button variant="secondary" className="mt-5" onClick={openNewScript}>
+      <Button variant="secondary" className="mt-5" onClick={() => openNewScript()}>
         <Plus />
         New script
       </Button>

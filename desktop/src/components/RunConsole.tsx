@@ -10,7 +10,7 @@ import {
   SquareTerminal,
   XCircle,
 } from 'lucide-react';
-import { useAppStore } from '../lib/store';
+import { DEFAULT_PANEL_SIZES, useAppStore } from '../lib/store';
 import {
   cn,
   copyText,
@@ -22,10 +22,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { AnsiText } from './AnsiText';
+import { ResizeHandle } from './ResizeHandle';
 
 export function RunConsole() {
   const open = useAppStore((state) => state.consoleOpen);
   const toggleConsole = useAppStore((state) => state.toggleConsole);
+  const consoleHeight = useAppStore((state) => state.consoleHeight);
+  const setConsoleHeight = useAppStore((state) => state.setConsoleHeight);
   const activeRun = useAppStore((state) => state.activeRun);
   const runOutput = useAppStore((state) => state.runOutput);
   const runResult = useAppStore((state) => state.runResult);
@@ -88,11 +91,20 @@ export function RunConsole() {
 
   return (
     <section
-      className={cn(
-        'flex shrink-0 flex-col border-t border-border bg-background transition-[height] duration-200 ease-out',
-        open ? 'h-[236px]' : 'h-[43px]',
-      )}
+      className="relative flex shrink-0 flex-col border-t border-border bg-background"
+      style={{ height: open ? consoleHeight : 43 }}
     >
+      {open && (
+        <ResizeHandle
+          orientation="horizontal"
+          label="Resize output panel"
+          className="left-0 right-0 top-[-3px]"
+          onDrag={(delta) =>
+            setConsoleHeight(useAppStore.getState().consoleHeight - delta)
+          }
+          onDoubleClick={() => setConsoleHeight(DEFAULT_PANEL_SIZES.consoleHeight)}
+        />
+      )}
       <div className="flex h-[43px] shrink-0 items-center gap-2.5 px-4">
         <button
           type="button"
