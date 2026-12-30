@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use portable_pty::{Child, MasterPty};
@@ -18,16 +19,26 @@ pub struct TerminalSession {
 pub struct AppState {
     pub db: Mutex<Database>,
     pub workspace: Mutex<PathBuf>,
+    pub default_workspace: PathBuf,
+    workspace_setup_required: AtomicBool,
     pub data_dir: PathBuf,
     pub active_runs: Mutex<HashMap<String, oneshot::Sender<()>>>,
     pub terminals: Mutex<HashMap<String, TerminalSession>>,
 }
 
 impl AppState {
-    pub fn new(db: Database, workspace: PathBuf, data_dir: PathBuf) -> Self {
+    pub fn new(
+        db: Database,
+        workspace: PathBuf,
+        default_workspace: PathBuf,
+        data_dir: PathBuf,
+        workspace_setup_required: bool,
+    ) -> Self {
         Self {
             db: Mutex::new(db),
             workspace: Mutex::new(workspace),
+            default_workspace,
+            workspace_setup_required: AtomicBool::new(workspace_setup_required),
             data_dir,
             active_runs: Mutex::new(HashMap::new()),
             terminals: Mutex::new(HashMap::new()),
@@ -39,5 +50,13 @@ impl AppState {
             .lock()
             .map(|guard| guard.clone())
             .unwrap_or_default()
+    }
+
+    pub fn needs_workspace_setup(&self) -> bool {
+        self.workspace_setup_required.load(Ordering::Relaxed)
+    }
+
+    pub fn mark_workspace_configured(&self) {
+        self.workspace_setup_required.store(false, Ordering::Relaxed);
     }
 }

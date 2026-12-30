@@ -257,6 +257,7 @@ export interface AppStore {
   closePasswordPrompt: () => void;
 
   changeWorkspace: (path: string) => Promise<void>;
+  completeWorkspaceSetup: (path: string) => Promise<void>;
   setFontSize: (size: number) => void;
   toggleWordWrap: () => void;
   toggleInspector: () => void;
@@ -959,7 +960,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       const boot: Bootstrap = await api.setWorkspace(path);
       set({
-        runtime: boot.runtime,
+        runtime: { ...boot.runtime, needsWorkspaceSetup: false },
         scripts: boot.scripts,
         folders: boot.folders ?? [],
         runs: boot.runs,
@@ -979,6 +980,39 @@ export const useAppStore = create<AppStore>((set, get) => ({
       get().toast('Workspace switched', 'success');
     } catch (error) {
       get().toast(errorMessage(error), 'error');
+    }
+  },
+
+  async completeWorkspaceSetup(path) {
+    const trimmed = path.trim();
+    if (!trimmed) {
+      throw new Error('Enter a workspace folder path');
+    }
+    try {
+      const boot: Bootstrap = await api.setWorkspace(trimmed);
+      set({
+        runtime: { ...boot.runtime, needsWorkspaceSetup: false },
+        scripts: boot.scripts,
+        folders: boot.folders ?? [],
+        runs: boot.runs,
+        analytics: boot.analytics,
+        ...clearedScriptState,
+        sessionPasswords: {},
+        passwordPrompt: null,
+        lockDialog: null,
+        renameDialog: null,
+        confirmDialog: null,
+        categoryFilter: 'all',
+        search: '',
+        view: 'scripts',
+      });
+      const first =
+        boot.scripts.find((s) => s.isFavorite && !s.isLocked) ??
+        boot.scripts.find((s) => !s.isLocked);
+      if (first) await get().loadScript(first.path);
+      get().toast('Workspace ready', 'success');
+    } catch (error) {
+      throw new Error(errorMessage(error));
     }
   },
 

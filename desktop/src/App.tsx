@@ -13,6 +13,7 @@ import { TerminalView } from './components/TerminalView';
 import { HistoryView } from './components/HistoryView';
 import { InsightsView } from './components/InsightsView';
 import { SettingsView } from './components/SettingsView';
+import { WorkspaceSetupDialog } from './components/WorkspaceSetupDialog';
 import { NewScriptDialog } from './components/NewScriptDialog';
 import { NewFolderDialog } from './components/NewFolderDialog';
 import { CommandDialog } from './components/CommandDialog';
@@ -119,7 +120,8 @@ export default function App() {
       const inField =
         tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target?.isContentEditable);
       const dialogOpen = Boolean(
-        state.passwordPrompt ||
+        state.runtime?.needsWorkspaceSetup ||
+          state.passwordPrompt ||
           state.lockDialog ||
           state.renameDialog ||
           state.confirmDialog ||
@@ -195,6 +197,7 @@ export default function App() {
           {view === 'settings' && <SettingsView />}
         </main>
 
+        <WorkspaceSetupDialog />
         <NewScriptDialog />
         <NewFolderDialog />
         <CommandDialog />

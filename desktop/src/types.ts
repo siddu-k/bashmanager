@@ -107,6 +107,8 @@ export interface RuntimeInfo {
   shellPath: string | null;
   bashPath: string | null;
   workspacePath: string;
+  defaultWorkspacePath: string;
+  needsWorkspaceSetup: boolean;
   dataDir: string;
   version: string;
 }

@@ -43,16 +43,19 @@ pub fn run() {
             let explicit_workspace = std::env::var("BASHMANAGER_WORKSPACE")
                 .ok()
                 .filter(|value| !value.trim().is_empty());
-            let (workspace, should_seed) = commands::initialize_workspace(
+            let (workspace, needs_workspace_setup) = commands::initialize_workspace(
                 explicit_workspace,
-                default_workspace,
+                default_workspace.clone(),
                 stored_workspace,
             );
-            if should_seed {
-                commands::seed_default_workspace(&workspace);
-            }
 
-            app.manage(AppState::new(db, workspace, data_dir));
+            app.manage(AppState::new(
+                db,
+                workspace,
+                default_workspace,
+                data_dir,
+                needs_workspace_setup,
+            ));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

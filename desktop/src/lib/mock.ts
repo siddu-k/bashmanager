@@ -196,6 +196,8 @@ function detectRuntime(): RuntimeInfo {
     shellPath: platform === 'windows' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/bash',
     bashPath: platform === 'windows' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : '/bin/bash',
     workspacePath,
+    defaultWorkspacePath: workspacePath,
+    needsWorkspaceSetup: true,
     dataDir:
       platform === 'windows'
         ? 'C:\\Users\\you\\AppData\\Roaming\\bashmanager'
@@ -326,8 +328,32 @@ function outputFor(path: string, title: string, args: string[]): string {
   return `Running ${title}...\nDone.\n`;
 }
 
+const MOCK_WORKSPACE_KEY = 'bashmanager.mock.workspace';
+
+function readStoredMockWorkspace(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(MOCK_WORKSPACE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeMockWorkspace(path: string) {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(MOCK_WORKSPACE_KEY, path);
+  } catch {
+    // Best-effort persistence for the browser preview.
+  }
+}
+
 const mockRuntime = detectRuntime();
 let mockWorkspace = mockRuntime.workspacePath;
+const storedMockWorkspace = readStoredMockWorkspace();
+if (storedMockWorkspace) {
+  mockWorkspace = storedMockWorkspace;
+  mockRuntime.workspacePath = storedMockWorkspace;
+  mockRuntime.needsWorkspaceSetup = false;
+}
 const scripts = new Map<string, MockScript>();
 const folders = new Set<string>();
 const locks = new Map<string, string>();
@@ -795,7 +821,14 @@ async function cancelRun(runId: string): Promise<boolean> {
 }
 
 async function setWorkspace(path: string): Promise<Bootstrap> {
-  mockWorkspace = path;
+  const trimmed = path.trim();
+  if (!trimmed) throw new Error('Invalid path: Workspace path cannot be empty');
+  if (!/^(\/|[A-Za-z]:[\\/]|\\\\)/.test(trimmed)) {
+    throw new Error('Invalid path: Workspace path must be an absolute folder path');
+  }
+  mockWorkspace = trimmed;
+  mockRuntime.needsWorkspaceSetup = false;
+  storeMockWorkspace(trimmed);
   return bootstrap();
 }
 

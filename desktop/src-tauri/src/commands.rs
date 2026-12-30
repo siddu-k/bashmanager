@@ -63,6 +63,11 @@ fn build_runtime(state: &AppState) -> RuntimeInfo {
         shell_path: Some(shell.path),
         bash_path: bash,
         workspace_path: workspace.to_string_lossy().to_string(),
+        default_workspace_path: state
+            .default_workspace
+            .to_string_lossy()
+            .to_string(),
+        needs_workspace_setup: state.needs_workspace_setup(),
         data_dir: state.data_dir.to_string_lossy().to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
     }
@@ -405,11 +410,20 @@ pub fn set_workspace(state: State<'_, AppState>, path: String) -> AppResult<Boot
             "Workspace path must be an absolute folder path".into(),
         ));
     }
-    create_workspace_dir(&candidate)?;
-    if !candidate.is_dir() {
+    if candidate.exists() && !candidate.is_dir() {
         return Err(AppError::InvalidPath(
             "Workspace path is not a folder".into(),
         ));
+    }
+    let is_first_setup = state.needs_workspace_setup();
+    let is_suggested = candidate == state.default_workspace;
+    let was_empty = !candidate.exists()
+        || fs::read_dir(&candidate)
+            .map(|mut it| it.next().is_none())
+            .unwrap_or(true);
+    create_workspace_dir(&candidate)?;
+    if is_first_setup && is_suggested && was_empty {
+        let _ = seed_default_workspace(&candidate);
     }
     terminal::close_all_terminals(&state);
     {
@@ -426,6 +440,7 @@ pub fn set_workspace(state: State<'_, AppState>, path: String) -> AppResult<Boot
             .map_err(|_| AppError::msg("Database is unavailable"))?;
         db.set_setting("workspace", &candidate.to_string_lossy())?;
     }
+    state.mark_workspace_configured();
     build_bootstrap(&state)
 }
 
@@ -622,6 +637,11 @@ pub fn terminal_close(state: State<'_, AppState>, session_id: String) -> AppResu
     terminal::close_terminal(&state, &session_id)
 }
 
+/// Decide which workspace to open at startup.
+///
+/// Returns `(workspace, workspace_setup_required)`. On a first run with no
+/// stored workspace the suggested default path is returned but not created;
+/// the frontend asks the user to confirm it or pick another folder first.
 pub fn initialize_workspace(
     explicit_workspace: Option<String>,
     default_workspace: PathBuf,
@@ -640,15 +660,50 @@ pub fn initialize_workspace(
         let _ = create_workspace_dir(&path);
         return (path, false);
     }
-    let already_exists = default_workspace.is_dir()
-        && fs::read_dir(&default_workspace)
-            .map(|mut it| it.next().is_some())
-            .unwrap_or(false);
-    let _ = create_workspace_dir(&default_workspace);
-    let should_seed = !already_exists;
-    (default_workspace, should_seed)
+    (default_workspace, true)
 }
 
 pub fn seed_default_workspace(workspace: &Path) -> usize {
     seed_workspace(workspace).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "bm-{label}-{}-{nanos}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn first_run_requires_workspace_confirmation() {
+        let default = unique_temp_dir("default");
+        let (workspace, needs_setup) = initialize_workspace(None, default.clone(), None);
+        assert_eq!(workspace, default);
+        assert!(needs_setup);
+        assert!(!workspace.exists());
+    }
+
+    #[test]
+    fn stored_workspace_skips_setup() {
+        let stored = unique_temp_dir("stored");
+        let default = unique_temp_dir("unused-default");
+        let (workspace, needs_setup) = initialize_workspace(
+            None,
+            default,
+            Some(stored.to_string_lossy().to_string()),
+        );
+        assert_eq!(workspace, stored);
+        assert!(!needs_setup);
+        assert!(workspace.is_dir());
+        let _ = fs::remove_dir_all(&workspace);
+    }
 }

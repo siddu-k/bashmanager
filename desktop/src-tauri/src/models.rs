@@ -128,6 +128,8 @@ pub struct RuntimeInfo {
     pub shell_path: Option<String>,
     pub bash_path: Option<String>,
     pub workspace_path: String,
+    pub default_workspace_path: String,
+    pub needs_workspace_setup: bool,
     pub data_dir: String,
     pub version: String,
 }

@@ -48,8 +48,8 @@ bashmanager gives that folder a proper workspace:
 
 ### Script library and editor
 
-- Browse a workspace folder as collections, search scripts, and favourite the ones you use most.
-- Create, rename, move, and delete scripts from the app.
+- Browse a workspace folder as collections, create nested folders, search scripts, and favourite the ones you use most.
+- Create, rename, move, and delete scripts from the app, including creating scripts directly inside a chosen folder.
 - CodeMirror 6 editor with shell syntax highlighting, adjustable font size, word-wrap toggle, dirty-state protection, and `Ctrl/Cmd+S` saving.
 - Detects script descriptions from leading comments and shows them in the library.
 
@@ -79,7 +79,8 @@ bashmanager gives that folder a proper workspace:
 
 ### Workspaces
 
-- Point bashmanager at any local folder as your workspace.
+- On first launch, confirm the suggested `Documents/bashmanager` workspace or pick your own folder.
+- Point bashmanager at any local folder as your workspace later on.
 - Switch folders from Settings or the workspace control; terminal sessions restart in the new folder.
 - Set `BASHMANAGER_WORKSPACE` to override the default workspace for a launch.
 
@@ -144,7 +145,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-The first launch creates a workspace at `Documents/bashmanager` and seeds it with a few example scripts if the folder is empty.
+On first launch, bashmanager asks you to confirm the suggested workspace at `Documents/bashmanager` or choose another folder. Confirming the suggested workspace creates it and seeds a few example scripts when it is new or empty.
 
 To try the browser preview against the mock backend instead:
 
