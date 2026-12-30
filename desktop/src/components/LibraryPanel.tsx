@@ -42,16 +42,17 @@ function ScriptRow({
       type="button"
       onClick={onSelect}
       data-script-path={script.path}
+      title={script.description ? `${script.path} — ${script.description}` : script.path}
       className={cn(
-        'group flex w-full items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors duration-150',
+        'group flex h-8 w-full items-center gap-2 rounded-md border px-2 text-left transition-colors duration-150',
         selected
-          ? 'border-border bg-secondary/70 shadow-sm'
-          : 'border-transparent hover:bg-muted/40',
+          ? 'border-border bg-secondary/70 text-foreground shadow-sm'
+          : 'border-transparent text-foreground/85 hover:bg-muted/40 hover:text-foreground',
       )}
     >
       <span
         className={cn(
-          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border font-mono text-[9px] font-semibold uppercase tracking-[0.02em]',
+          'flex h-5 w-5 shrink-0 items-center justify-center rounded border font-mono text-[8px] font-semibold uppercase leading-none',
           selected
             ? 'border-border bg-background text-foreground'
             : 'border-border/70 bg-muted/30 text-muted-foreground',
@@ -59,33 +60,13 @@ function ScriptRow({
       >
         {script.extension.slice(0, 3)}
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              'truncate text-[13px] font-medium tracking-[-0.01em]',
-              selected ? 'text-foreground' : 'text-foreground/85 group-hover:text-foreground',
-            )}
-          >
-            {script.name}
-          </span>
-          {script.isFavorite && (
-            <Star size={10.5} className="shrink-0 fill-foreground text-foreground" />
-          )}
-          {script.isLocked && <Lock size={10.5} className="shrink-0 text-warning" />}
-        </span>
-        <span className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-[10px] text-muted-foreground">
-          <span className="truncate">{categoryLabel(script.category)}</span>
-          {script.description && (
-            <>
-              <span className="h-0.5 w-0.5 shrink-0 rounded-full bg-muted-foreground/60" />
-              <span className="truncate font-sans text-[11px] text-muted-foreground">
-                {script.description}
-              </span>
-            </>
-          )}
-        </span>
+      <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium tracking-[-0.01em]">
+        {script.name}
       </span>
+      {script.isFavorite && (
+        <Star size={10.5} className="shrink-0 fill-foreground text-foreground" />
+      )}
+      {script.isLocked && <Lock size={10.5} className="shrink-0 text-warning" />}
     </button>
   );
 }
