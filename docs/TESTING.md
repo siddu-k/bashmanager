@@ -17,7 +17,7 @@ CI runs the frontend type check, unit tests, production build, and Rust tests on
 ## Prerequisites
 
 - Node.js 20.19+ and pnpm 10+
-- Rust 1.85+ with Cargo
+- Rust 1.94+ with Cargo
 - Tauri 2 platform dependencies (see the [README](../README.md#prerequisites))
 
 Install frontend dependencies once:
@@ -87,6 +87,12 @@ pnpm tauri dev
 - [ ] Locking a script requires a password; reopening/running it prompts for that password; an incorrect password is rejected.
 - [ ] Switching the workspace in Settings reloads the library and closes existing terminal sessions.
 - [ ] Restarting the app preserves favourites, locks, runs, and the selected workspace.
+- [ ] The native menu bar shows File, Edit, View, Window, and Help (plus the app menu on macOS); menu actions for save, run, workspace, settings, and view navigation work.
+- [ ] `F5` runs the current script and `Ctrl/Cmd+,` opens Settings.
+- [ ] Editing a script updates the window title with a dirty marker; closing the window or choosing Quit prompts before discarding changes, and Cancel keeps the window open.
+- [ ] Resizing or maximizing the window and restarting restores the same window geometry.
+- [ ] Launching bashmanager a second time focuses the existing window instead of opening another instance.
+- [ ] Help → About bashmanager shows the native about dialog.
 
 ### Browser preview checklist
 
@@ -122,7 +128,7 @@ pnpm dev:web
 
 ## Continuous integration
 
-The workflow at `.github/workflows/ci.yml` runs on pushes to `main`, `master`, and `v2-rebuild`, and on pull requests that touch `desktop/` or the workflow file.
+The workflow at `.github/workflows/ci.yml` runs on pushes to `main` and `master`, and on pull requests that touch `desktop/` or the workflow file.
 
 Jobs:
 
@@ -130,3 +136,7 @@ Jobs:
 2. **Rust** — installs Tauri Linux dependencies, builds the frontend, caches Cargo artifacts, and runs `cargo test` in `desktop/src-tauri/`.
 
 Keep lockfiles committed when dependencies change so CI can use `--frozen-lockfile`.
+
+## Release builds
+
+Pushing a tag matching `v*` triggers `.github/workflows/release.yml`. It builds installers on Windows, universal macOS, and Ubuntu, then attaches them to a draft GitHub release via `tauri-apps/tauri-action`. Before tagging a release, run the full test matrix and the manual desktop smoke checklist on a clean build.

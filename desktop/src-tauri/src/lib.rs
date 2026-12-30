@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod menu;
 pub mod models;
 pub mod runner;
 pub mod security;
@@ -16,7 +17,17 @@ use crate::state::AppState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .menu(|app| menu::build_menu(app))
+        .on_menu_event(|app, event| menu::handle_menu_event(app, event.id().as_ref()))
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -67,6 +78,7 @@ pub fn run() {
             commands::terminal_write,
             commands::terminal_resize,
             commands::terminal_close,
+            commands::quit_app,
         ])
         .build(tauri::generate_context!())
         .expect("error while building bashmanager");
@@ -75,6 +87,11 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             if let Some(state) = app_handle.try_state::<AppState>() {
                 terminal::close_all_terminals(&state);
+                if let Ok(mut active) = state.active_runs.lock() {
+                    for (_, sender) in active.drain() {
+                        let _ = sender.send(());
+                    }
+                }
             }
         }
     });

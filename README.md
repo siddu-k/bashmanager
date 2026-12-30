@@ -83,6 +83,15 @@ bashmanager gives that folder a proper workspace:
 - Switch folders from Settings or the workspace control; terminal sessions restart in the new folder.
 - Set `BASHMANAGER_WORKSPACE` to override the default workspace for a launch.
 
+### Native desktop experience
+
+- Real native menu bar (File, Edit, View, Window, Help) with standard shortcuts for saving, running, navigation, full screen, and settings.
+- Remembers window size, position, and maximized state between launches.
+- Single-instance: launching bashmanager again focuses the existing window.
+- Prompts before closing the window or quitting when the current script has unsaved edits.
+- Native window title shows the active script and marks unsaved changes.
+- Browser-style webview shortcuts (reload, zoom, print) are disabled; the app behaves like an application, not a page.
+
 ### Browser preview
 
 - The React UI also runs in a regular browser against an in-memory mock backend for design review and frontend work.
@@ -91,7 +100,7 @@ bashmanager gives that folder a proper workspace:
 
 | Layer | Technology |
 | --- | --- |
-| Desktop shell | Tauri 2 |
+| Desktop shell | Tauri 2 with native menu, dialog, single-instance, and window-state plugins |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, Zustand |
 | UI primitives | shadcn/ui-style components, Radix UI, Lucide icons |
 | Editor / terminal | CodeMirror 6, xterm.js |
@@ -100,11 +109,25 @@ bashmanager gives that folder a proper workspace:
 
 ## Getting started
 
+### Download an installer
+
+Prebuilt installers for Windows, macOS, and Linux are attached to [GitHub releases](https://github.com/siddu-k/bashmanager/releases). The release workflow builds them when a version tag such as `v0.1.0` is pushed.
+
+To build an installer locally:
+
+```bash
+cd desktop
+pnpm install
+pnpm tauri build
+```
+
+The native binary and installers are written under `desktop/src-tauri/target/release/` and `desktop/src-tauri/target/release/bundle/`.
+
 ### Prerequisites
 
 - **Node.js** 20.19+ (developed on Node 26)
 - **pnpm** 10+ (developed on pnpm 12)
-- **Rust** 1.85+ stable with Cargo
+- **Rust** 1.94+ stable with Cargo
 - **Tauri 2 platform toolchain**:
   - **Windows** — Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 10/11). Git Bash is auto-detected for running `.sh` scripts.
   - **macOS** — Xcode Command Line Tools (`xcode-select --install`)
@@ -149,14 +172,19 @@ Directories become collections in the library. Top-level scripts appear under **
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl/Cmd + K` | Open command palette |
+| `Ctrl/Cmd + N` | New script (desktop) |
 | `Ctrl/Cmd + S` | Save current script |
-| `Ctrl/Cmd + Enter` | Run current script |
+| `Ctrl/Cmd + Enter` or `F5` | Run current script (`F5` in desktop) |
 | `Ctrl/Cmd + B` | Toggle inspector |
+| `Ctrl/Cmd + Shift + O` | Switch workspace (desktop) |
+| `Ctrl/Cmd + ,` | Open settings (desktop) |
 | `Ctrl/Cmd + 1` | Go to Scripts |
 | `Ctrl/Cmd + 2` | Go to Terminal |
 | `Ctrl/Cmd + 3` | Go to Runs |
 | `Ctrl/Cmd + 4` | Go to Insights |
 | `Ctrl/Cmd + 5` | Go to Settings |
+| `Ctrl/Cmd + W` | Close window (desktop) |
+| `Ctrl/Cmd + Q` | Quit bashmanager (desktop) |
 | `/` | Focus script search |
 | `N` | New script |
 
@@ -195,7 +223,7 @@ The SQLite database contains:
 - `locks` — Argon2id password hashes for locked scripts
 - `runs` — execution history (command, arguments, output, exit code, duration, status)
 
-Editor preferences (font size, word wrap, inspector visibility, and last view) are stored in the WebView's `localStorage`. bashmanager makes no network requests of its own.
+Editor preferences (font size, word wrap, inspector visibility, and last view) are stored in the WebView's `localStorage`. Window size, position, and maximized state are saved to `.window-state.json` in the app's config directory. bashmanager makes no network requests of its own.
 
 > [!WARNING]
 > Script locks protect actions inside bashmanager. They do not encrypt script files on disk. Anyone with filesystem access to your workspace can still read a locked script with another tool.
@@ -207,15 +235,15 @@ Editor preferences (font size, word wrap, inspector visibility, and last view) a
 ├─ desktop/                     Tauri desktop app
 │  ├─ src/                      React + TypeScript frontend
 │  │  ├─ components/            Views, dialogs, and UI primitives
-│  │  └─ lib/                   API wrapper, mock backend, store, utilities
+│  │  └─ lib/                   API wrapper, mock backend, store, desktop integration, utilities
 │  ├─ src-tauri/                Rust backend and Tauri configuration
-│  │  ├─ src/                   Commands, runner, terminal, database, security
-│  │  └─ capabilities/          Tauri window permissions
+│  │  ├─ src/                   Commands, native menu, runner, terminal, database, security
+│  │  └─ capabilities/          Tauri window and dialog permissions
 │  ├─ index.html
 │  ├─ package.json
 │  └─ vite.config.ts
 ├─ docs/                        Architecture and testing documentation
-├─ .github/                     CI workflow, issue templates, PR template
+├─ .github/                     CI and release workflows, issue templates, PR template
 ├─ CONTRIBUTING.md
 ├─ SECURITY.md
 ├─ CODE_OF_CONDUCT.md
@@ -243,7 +271,7 @@ cargo check
 cargo test
 ```
 
-CI runs the same checks on Linux for changes under `desktop/`. See [docs/TESTING.md](docs/TESTING.md) for the full testing guide and manual smoke checklist.
+CI runs the same checks on Linux for changes under `desktop/`. Pushing a `v*` tag runs the release workflow, which builds Windows, macOS (universal), and Linux installers into a draft GitHub release. See [docs/TESTING.md](docs/TESTING.md) for the full testing guide and manual smoke checklist.
 
 ## Documentation
 

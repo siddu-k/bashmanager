@@ -3,6 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "description": "bashmanager — a local-first script workspace and command runner.",
+  "license": "MIT",
+  "author": "siddu-k",
+  "homepage": "https://github.com/siddu-k/bashmanager",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/siddu-k/bashmanager.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "tauri dev",

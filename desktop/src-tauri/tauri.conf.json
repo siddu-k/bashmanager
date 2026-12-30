@@ -20,8 +20,12 @@
         "minHeight": 700,
         "resizable": true,
         "fullscreen": false,
+        "center": true,
+        "focus": true,
         "decorations": true,
         "transparent": false,
+        "browserAcceleratorKeys": false,
+        "zoomHotkeysEnabled": false,
         "backgroundColor": "#0a0a0a"
       }
     ],
@@ -33,6 +37,11 @@
     "active": true,
     "targets": "all",
     "category": "DeveloperTool",
+    "publisher": "siddu-k",
+    "copyright": "Copyright © 2026 siddu-k",
+    "license": "MIT",
+    "licenseFile": "../../LICENSE",
+    "homepage": "https://github.com/siddu-k/bashmanager",
     "shortDescription": "Local script workspace and command runner",
     "longDescription": "bashmanager is a local-first desktop workspace for organizing, editing, running, and tracking shell scripts across Linux, Windows, and macOS.",
     "icon": [
@@ -52,7 +61,9 @@
     },
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
       }
     }
   }

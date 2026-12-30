@@ -61,7 +61,7 @@ Timelines are best-effort targets. We will keep you updated if a fix takes longe
 
 - **Local-first:** bashmanager has no backend server, no accounts, and no telemetry. The WebView talks to the Rust core over Tauri IPC.
 - **Workspace confinement:** Script paths are normalised and resolved inside the workspace before file operations. Unsupported extensions and escaping paths are rejected.
-- **Least-privilege Tauri capabilities:** The main window only receives core defaults and the folder-open dialog permission.
+- **Least-privilege Tauri capabilities:** The main window receives core defaults, folder-open and confirmation dialogs, and only the window permissions required to update the title and close/destroy the window during the unsaved-changes flow. Native menu items emit fixed action IDs, and external links opened from the Help menu use hard-coded repository URLs.
 - **Content Security Policy:** The Tauri config restricts scripts, styles, fonts, images, and connections to local assets and Tauri IPC.
 - **Script locks:** Passwords are hashed with Argon2id and a random salt, verified in constant time by the Argon2 implementation, and the plaintext password is never stored. Passwords for unlocked scripts are held in memory for the current session only.
 - **Plaintext files by design:** Scripts remain ordinary files in your workspace. Locks protect access inside the app, not the underlying filesystem.

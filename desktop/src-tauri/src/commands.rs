@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use tauri::ipc::Channel;
-use tauri::State;
+use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
@@ -20,6 +20,11 @@ use crate::workspace::{
     list_scripts, prepare_script_command, prepare_shell_command, resolve_rel, seed_workspace,
     ShellChoice, SCRIPT_EXTENSIONS,
 };
+
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
 
 fn load_scripts(state: &AppState) -> AppResult<Vec<ScriptMeta>> {
     let workspace = state.workspace_path();

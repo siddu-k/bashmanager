@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master, v2-rebuild]
+    branches: [main, master]
     paths:
       - 'desktop/**'
       - '.github/workflows/ci.yml'

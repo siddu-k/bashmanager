@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { installDesktopIntegration, menuActionForShortcut, runMenuAction } from './lib/desktop';
 import { useAppStore } from './lib/store';
+import { errorMessage, isTauriEnv } from './lib/utils';
 import { BrandMark, Wordmark } from './components/BrandMark';
 import { Rail } from './components/Rail';
 import { LibraryPanel } from './components/LibraryPanel';
@@ -74,10 +76,27 @@ export default function App() {
     void init();
   }, [init]);
 
+  useEffect(() => installDesktopIntegration(setPaletteOpen), []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+
+      // Native menu accelerators are the primary path, but WebView2 on Windows
+      // delivers keystrokes in a separate process where the native accelerator
+      // table never sees them. Run the same action from the webview fallback;
+      // runMenuAction deduplicates if both paths fire.
+      if (isTauriEnv()) {
+        const action = menuActionForShortcut(event);
+        if (action) {
+          event.preventDefault();
+          void runMenuAction(action).catch((error) => {
+            useAppStore.getState().toast(errorMessage(error), 'error');
+          });
+          return;
+        }
+      }
 
       if (mod && key === 'k') {
         event.preventDefault();
