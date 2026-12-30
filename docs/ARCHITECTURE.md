@@ -102,7 +102,7 @@ Any new API method should be added to both the Tauri path and the mock so browse
 - intercepts `onCloseRequested` when the editor has unsaved changes and asks for confirmation before destroying the window;
 - uses the native `ask` dialog when switching workspaces from the menu with unsaved edits.
 
-The Rust menu owns the keyboard accelerators for those actions (`Ctrl/Cmd+K/S/B/1–5`, `F5`, `Ctrl/Cmd+N/Shift+O/,/W/Q`). In the desktop app `App.tsx` skips duplicate key handling for menu-owned shortcuts, while browser preview keeps its local keyboard handling.
+The Rust menu declares native accelerators for those actions (`Ctrl/Cmd+K/S/B/1–5`, `F5`, `Ctrl/Cmd+N/Shift+O/,/W/Q`). WebView2 on Windows can deliver keystrokes straight to the webview without invoking the native accelerator table, so `App.tsx` maps the same shortcuts through `menuActionForShortcut` and `runMenuAction`; `runMenuAction` collapses duplicates when both the native menu event and the webview keydown fire. Browser preview keeps its local keyboard handling without the desktop fallback.
 
 ## Backend
 
@@ -123,7 +123,7 @@ The Rust menu owns the keyboard accelerators for those actions (`Ctrl/Cmd+K/S/B/
 
 ### Tauri commands
 
-The IPC surface is grouped into five areas:
+The IPC surface is grouped into six areas:
 
 | Area | Commands |
 | --- | --- |
@@ -132,6 +132,7 @@ The IPC surface is grouped into five areas:
 | Favourites and locks | `toggle_favorite`, `set_lock`, `remove_lock` |
 | Execution and history | `run_script`, `run_command`, `cancel_run`, `list_runs`, `clear_runs`, `get_analytics` |
 | Terminal | `terminal_open`, `terminal_write`, `terminal_resize`, `terminal_close` |
+| App lifecycle | `quit_app` |
 
 Streaming commands (`run_script`, `run_command`, `terminal_open`) take a Tauri `Channel` for events such as `started`, `output`, `finished`, or `exit`.
 
@@ -198,7 +199,7 @@ Indexes on `runs(started_at)` and `runs(target)` support history listing and ana
 | Task | Files to start with |
 | --- | --- |
 | Add or change a UI view | `desktop/src/components/`, `desktop/src/App.tsx`, `desktop/src/components/Rail.tsx` |
-| Add or change a native menu item | `desktop/src-tauri/src/menu.rs`, `desktop/src/lib/desktop.ts`, `desktop/src/App.tsx` (duplicate shortcut handling) |
+| Add or change a native menu item | `desktop/src-tauri/src/menu.rs`, `desktop/src/lib/desktop.ts`, `desktop/src/App.tsx` (webview shortcut fallback) |
 | Change window behaviour or permissions | `desktop/src-tauri/tauri.conf.json`, `desktop/src-tauri/capabilities/default.json`, `desktop/src/lib/desktop.ts` |
 | Add an API action | `desktop/src/lib/api.ts`, `desktop/src/lib/mock.ts`, `desktop/src-tauri/src/commands.rs`, `desktop/src-tauri/src/lib.rs`, `desktop/src/types.ts` |
 | Change script discovery | `desktop/src-tauri/src/workspace.rs` |

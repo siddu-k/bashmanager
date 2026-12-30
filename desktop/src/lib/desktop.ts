@@ -106,7 +106,7 @@ export async function runMenuAction(action: string): Promise<void> {
   // A shortcut can arrive both as a webview keydown and as a native menu
   // accelerator event; collapse the duplicate within a short window.
   const now = Date.now();
-  if (lastAction && lastAction.action === action && now - lastAction.at < 250) return;
+  if (lastAction && lastAction.action === action && now - lastAction.at < 150) return;
   lastAction = { action, at: now };
 
   const state = useAppStore.getState();
@@ -198,18 +198,22 @@ export function installDesktopIntegration(
       const removeCloseListener = await win.onCloseRequested(async (event) => {
         if (!hasUnsavedChanges()) return;
         event.preventDefault();
-        const state = useAppStore.getState();
-        const confirmed = await ask(
-          `"${state.detail?.meta.name}" has unsaved changes. Close without saving?`,
-          {
-            title: 'Unsaved changes',
-            kind: 'warning',
-            okLabel: 'Close without saving',
-            cancelLabel: 'Keep editing',
-          },
-        );
-        if (confirmed) {
-          await win.destroy();
+        try {
+          const state = useAppStore.getState();
+          const confirmed = await ask(
+            `"${state.detail?.meta.name}" has unsaved changes. Close without saving?`,
+            {
+              title: 'Unsaved changes',
+              kind: 'warning',
+              okLabel: 'Close without saving',
+              cancelLabel: 'Keep editing',
+            },
+          );
+          if (confirmed) {
+            await win.destroy();
+          }
+        } catch (error) {
+          useAppStore.getState().toast(errorMessage(error), 'error');
         }
       });
 

@@ -131,7 +131,7 @@ The native binary and installers are written under `desktop/src-tauri/target/rel
 - **Tauri 2 platform toolchain**:
   - **Windows** — Microsoft C++ Build Tools and WebView2 (preinstalled on Windows 10/11). Git Bash is auto-detected for running `.sh` scripts.
   - **macOS** — Xcode Command Line Tools (`xcode-select --install`)
-  - **Linux** — `webkit2gtk-4.1`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler. See the [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/) for distro-specific commands.
+  - **Linux** — `webkit2gtk-4.1`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler. See the [Tauri prerequisites guide](https://v2.tauri.app/start/prerequisites/) for distro-specific commands.
 
 ### Install and run
 

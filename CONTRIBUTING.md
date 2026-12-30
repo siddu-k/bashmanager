@@ -38,7 +38,7 @@ Good places to start are issues labelled `good first issue` or `help wanted`.
 - Tauri 2 platform dependencies:
   - **Windows** — Microsoft C++ Build Tools and WebView2
   - **macOS** — Xcode Command Line Tools
-  - **Linux** — `webkit2gtk-4.1`, `libappindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler
+  - **Linux** — `webkit2gtk-4.1`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`, `libxdo-dev`, `libssl-dev`, and a C compiler
 - Git Bash or another supported shell if you want to run `.sh` scripts on Windows
 
 See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for distro-specific Linux packages.
@@ -118,7 +118,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module responsibilities, IP
 
 - Keep the app local-first: no telemetry, analytics, or required network calls.
 - Keep the browser preview working when you change the API layer by updating `desktop/src/lib/mock.ts` alongside `desktop/src/lib/api.ts`.
-- When adding a desktop menu action, wire it in `desktop/src-tauri/src/menu.rs` and handle its event in `desktop/src/lib/desktop.ts`; avoid duplicate key handlers in `App.tsx` for shortcuts owned by the native menu.
+- When adding a desktop menu action, wire it in `desktop/src-tauri/src/menu.rs` and handle its event in `desktop/src/lib/desktop.ts`. Add any keyboard shortcut to `menuActionForShortcut` as well, because WebView2 can deliver keystrokes directly to the webview without firing the native accelerator; `runMenuAction` deduplicates the two paths.
 - Avoid adding heavy dependencies unless they clearly earn their place.
 - Match the existing code style and formatting in the files you touch.
 

@@ -82,25 +82,31 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      const tauri = isTauriEnv();
+      const tauriAction = tauri ? menuActionForShortcut(event) : null;
+      const runAction = (action: string) => {
+        event.preventDefault();
+        void runMenuAction(action).catch((error) => {
+          useAppStore.getState().toast(errorMessage(error), 'error');
+        });
+      };
 
       // Native menu accelerators are the primary path, but WebView2 on Windows
       // delivers keystrokes in a separate process where the native accelerator
-      // table never sees them. Run the same action from the webview fallback;
-      // runMenuAction deduplicates if both paths fire.
-      if (isTauriEnv()) {
-        const action = menuActionForShortcut(event);
-        if (action) {
+      // table never sees them. Run the same menu actions from the webview
+      // fallback; runMenuAction deduplicates if both paths fire.
+      if (mod && key === 'k') {
+        if (tauri) runAction('command-palette');
+        else {
           event.preventDefault();
-          void runMenuAction(action).catch((error) => {
-            useAppStore.getState().toast(errorMessage(error), 'error');
-          });
-          return;
+          setPaletteOpen((open) => !open);
         }
+        return;
       }
 
-      if (mod && key === 'k') {
-        event.preventDefault();
-        setPaletteOpen((open) => !open);
+      // Window and application commands stay available over in-app overlays.
+      if (tauriAction === 'close-window' || tauriAction === 'quit') {
+        runAction(tauriAction);
         return;
       }
 
@@ -121,6 +127,11 @@ export default function App() {
           document.querySelector('[role="dialog"]'),
       );
       if (dialogOpen) return;
+
+      if (tauriAction) {
+        runAction(tauriAction);
+        return;
+      }
 
       if (mod && key === 's') {
         event.preventDefault();
